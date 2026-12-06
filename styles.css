@@ -39,10 +39,9 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   border: 1px solid var(--cyan); border-radius: 20px; padding: 4px 10px;
   white-space: nowrap;
 }
-.lang-select {
-  background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 10px;
-  padding: 6px 8px; font-size: 0.8rem; cursor: pointer;
+.nav-lang-tag {
+  margin-inline-start: auto; font-size: 0.72rem; font-weight: 600;
+  color: var(--cyan); opacity: 0.85;
 }
 
 /* ═══ Drawer ═══ */

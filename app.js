@@ -43,41 +43,43 @@ function applyI18n() {
   document.documentElement.lang = currentLang;
   document.documentElement.dir = rtl ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tr(el.dataset.i18n); });
-  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = tr(el.dataset.i18nPh); });
+  document.querySelectorAll('[data-i18n-ph], [data-i18n-placeholder]').forEach(el => { el.placeholder = tr(el.dataset.i18nPh || el.dataset.i18nPlaceholder); });
   document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', tr(el.dataset.i18nAria)); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = tr(el.dataset.i18nTitle); });
+  // Current-language indicator inside the drawer's Language row.
+  const langTag = document.getElementById('nav-lang-tag');
+  if (langTag) langTag.textContent = LANG_NAMES[currentLang] || currentLang;
   syncPlayerFavButton();
   updateAuthUI();
   renderProfileCard();
+  // Category names are localized for display — rebuild drawer entries and
+  // card labels so a language switch repaints them immediately. Skipped
+  // until the catalog arrives so the loading indicator stays put.
+  if (games.length) {
+    buildCategories();
+    renderGrid();
+  }
 }
 
-// Single entry point for language changes — persists the choice, repaints
-// every portal label, syncs the header select, and reloads an open game
-// iframe in the new language (explicit switch → cache-busted URL).
+// Single entry point for language changes — persists the choice under all
+// keys the portals and embedded games read, repaints every portal label,
+// and reloads an open game iframe in the new language (explicit switch →
+// cache-busted URL).
 function setLanguage(code) {
   if (!SUPPORTED_LANGS.includes(code) || code === currentLang) return;
   currentLang = code;
-  localStorage.setItem(LANG_KEY, currentLang);
-  const sel = document.getElementById('lang-select');
-  if (sel) sel.value = currentLang;
+  try {
+    localStorage.setItem(LANG_KEY, currentLang);
+    // Keys read by i18n-loader.js / games-i18n.js inside game iframes.
+    localStorage.setItem('smartok_lang', currentLang);
+    localStorage.setItem('lang', currentLang);
+  } catch { /* storage unavailable — non-fatal */ }
   applyI18n();
   renderGoogleButton();
   if (activeGame) {
     document.getElementById('player-frame').src = buildGameUrl(activeGame, true);
     showBackToGames(); // the reload lands on the game's title screen
   }
-}
-
-function buildLangSelect() {
-  const sel = document.getElementById('lang-select');
-  sel.innerHTML = '';
-  SUPPORTED_LANGS.forEach(code => {
-    const opt = document.createElement('option');
-    opt.value = code;
-    opt.textContent = LANG_NAMES[code] || code;
-    sel.appendChild(opt);
-  });
-  sel.value = currentLang;
-  sel.addEventListener('change', () => setLanguage(sel.value));
 }
 
 /* ═══ Favorites (localStorage) ═══ */
@@ -342,7 +344,7 @@ function renderGrid() {
       <button class="card-star" data-game-id="${escapeHtml(game.id)}">☆</button>
       <div class="card-info">
         <div class="card-title">${escapeHtml(game.title)}</div>
-        <div class="card-cat">${escapeHtml(game.category || '')}</div>
+        <div class="card-cat">${escapeHtml(tCategory(game.category, currentLang))}</div>
       </div>`;
     const star = card.querySelector('.card-star');
     syncStar(star, game.id);
@@ -365,7 +367,9 @@ function buildCategories() {
     const btn = document.createElement('button');
     btn.className = 'drawer-item';
     btn.dataset.view = `category:${cat}`;
-    btn.innerHTML = `▸ <span>${escapeHtml(cat)}</span>`;
+    // data-view keeps the canonical English category for filtering;
+    // only the visible label is localized.
+    btn.innerHTML = `▸ <span>${escapeHtml(tCategory(cat, currentLang))}</span>`;
     btn.addEventListener('click', () => setView(`category:${cat}`, btn));
     box.appendChild(btn);
   });
@@ -845,7 +849,6 @@ function init() {
   setHeaderHeight();
   window.addEventListener('resize', setHeaderHeight);
 
-  buildLangSelect();
   applyI18n();
 
   document.getElementById('menu-btn').addEventListener('click', openDrawer);

@@ -21,8 +21,10 @@
   <meta name="twitter:description" content="Play 100+ free educational browser games — quizzes, logic puzzles, science, history and more.">
   <meta name="twitter:image" content="https://edugames.smartok.app/assets/logo.png">
 
-  <link rel="icon" type="image/png" href="/assets/favicon.png">
-  <link rel="apple-touch-icon" href="/assets/favicon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=2">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/favicon-192x192.png?v=2">
+  <link rel="icon" type="image/png" sizes="512x512" href="/assets/favicon.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=2">
   <link rel="stylesheet" href="/styles.css?v=5">
 </head>
 <body>
@@ -38,7 +40,6 @@
     </div>
     <div class="header-right">
       <span class="store-badge" data-i18n="store_badge">Coming soon on Google Play</span>
-      <select id="lang-select" class="lang-select" data-i18n-aria="language" aria-label="Language"></select>
     </div>
   </header>
 
@@ -57,7 +58,7 @@
 
       <button class="drawer-item active" id="nav-all" data-view="all"><span class="drawer-ico">🏠</span><span data-i18n="drawer.home">Home</span></button>
       <button class="drawer-item" id="nav-favorites" data-view="favorites"><span class="drawer-ico" style="color:var(--gold)">★</span><span data-i18n="drawer.favorites">Favorites</span></button>
-      <button class="drawer-item" id="nav-language"><span class="drawer-ico" style="color:var(--cyan)">🌐</span><span data-i18n="drawer.language">Language</span></button>
+      <button class="drawer-item" id="nav-language"><span class="drawer-ico" style="color:var(--cyan)">🌐</span><span data-i18n="drawer.language">Language</span><span class="nav-lang-tag" id="nav-lang-tag"></span></button>
 
       <button class="drawer-item drawer-section-toggle" id="categories-toggle"><span class="drawer-ico">▸</span><span data-i18n="menu_categories">Categories</span></button>
       <div id="drawer-categories" class="drawer-categories"></div>

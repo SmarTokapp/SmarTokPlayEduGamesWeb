@@ -788,3 +788,84 @@ const LANG_NAMES = {
   en: 'English', es: 'Español', zh: '中文', fr: 'Français', de: 'Deutsch',
   pt: 'Português', it: 'Italiano', ja: '日本語', ar: 'العربية', hi: 'हिन्दी',
 };
+
+const CATEGORY_LABELS = {
+  "Action": { en: "Action", es: "Acción", fr: "Action", de: "Aktion", pt: "Ação", it: "Azione", zh: "动作", ja: "アクション", ar: "إجراء", hi: "कार्रवाई" },
+  "Ancient History": { en: "Ancient History", es: "Historia Antigua", fr: "Histoire Ancienne", de: "Alte Geschichte", pt: "História Antiga", it: "Storia Antica", zh: "古代史", ja: "古代史", ar: "التاريخ القديم", hi: "प्राचीन इतिहास" },
+  "Arcade": { en: "Arcade", es: "Arcade", fr: "Arcade", de: "Arcade", pt: "Arcade", it: "Arcade", zh: "街机", ja: "アーケード", ar: "أركيد", hi: "आर्केड" },
+  "Architecture": { en: "Architecture", es: "Arquitectura", fr: "Architecture", de: "Architektur", pt: "Arquitetura", it: "Architettura", zh: "建筑学", ja: "建築", ar: "العمارة", hi: "वास्तुकला" },
+  "Art": { en: "Art", es: "Arte", fr: "Art", de: "Kunst", pt: "Arte", it: "Arte", zh: "艺术", ja: "アート", ar: "فن", hi: "कला" },
+  "Astronomy": { en: "Astronomy", es: "Astronomía", fr: "Astronomie", de: "Astronomie", pt: "Astronomia", it: "Astronomia", zh: "天文学", ja: "天文学", ar: "علم الفلك", hi: "खगोल विज्ञान" },
+  "Astrophysics": { en: "Astrophysics", es: "Astrofísica", fr: "Astrophysique", de: "Astrophysik", pt: "Astrofísica", it: "Astrofisica", zh: "天体物理", ja: "天体物理学", ar: "الفيزياء الفلكية", hi: "खगोल भौतिकी" },
+  "Aviation": { en: "Aviation", es: "Aviación", fr: "Aviation", de: "Luftfahrt", pt: "Aviação", it: "Aviazione", zh: "航空", ja: "航空", ar: "الطيران", hi: "उड्डयन" },
+  "Biology": { en: "Biology", es: "Biología", fr: "Biologie", de: "Biologie", pt: "Biologia", it: "Biologia", zh: "生物学", ja: "生物学", ar: "علم الأحياء", hi: "जीव विज्ञान" },
+  "Botany": { en: "Botany", es: "Botánica", fr: "Botanique", de: "Botanik", pt: "Botânica", it: "Botanica", zh: "植物学", ja: "植物学", ar: "علم النبات", hi: "वनस्पति विज्ञान" },
+  "Chemistry": { en: "Chemistry", es: "Química", fr: "Chimie", de: "Chemie", pt: "Química", it: "Chimica", zh: "化学", ja: "化学", ar: "الكيمياء", hi: "रसायन विज्ञान" },
+  "Civics": { en: "Civics", es: "Civismo", fr: "Civisme", de: "Staatskunde", pt: "Cidadania", it: "Educazione Civica", zh: "公民学", ja: "公民", ar: "التربية المدنية", hi: "नागरिक शास्त्र" },
+  "Computer Science": { en: "Computer Science", es: "Informática", fr: "Informatique", de: "Informatik", pt: "Ciência da Computação", it: "Informatica", zh: "计算机科学", ja: "コンピュータサイエンス", ar: "علوم الحاسوب", hi: "कंप्यूटर विज्ञान" },
+  "Crafts": { en: "Crafts", es: "Artesanía", fr: "Artisanat", de: "Handwerk", pt: "Artesanato", it: "Artigianato", zh: "工艺", ja: "工芸", ar: "الحرف اليدوية", hi: "शिल्प" },
+  "Cryptography": { en: "Cryptography", es: "Criptografía", fr: "Cryptographie", de: "Kryptographie", pt: "Criptografia", it: "Crittografia", zh: "密码学", ja: "暗号学", ar: "التشفير", hi: "कूटलेखन" },
+  "Culture": { en: "Culture", es: "Cultura", fr: "Culture", de: "Kultur", pt: "Cultura", it: "Cultura", zh: "文化", ja: "文化", ar: "ثقافة", hi: "संस्कृति" },
+  "Cybersecurity": { en: "Cybersecurity", es: "Ciberseguridad", fr: "Cybersécurité", de: "Cybersicherheit", pt: "Segurança Digital", it: "Sicurezza Informatica", zh: "网络安全", ja: "サイバーセキュリティ", ar: "الأمن السيبراني", hi: "साइबर सुरक्षा" },
+  "Digital Art": { en: "Digital Art", es: "Arte Digital", fr: "Art Numérique", de: "Digitale Kunst", pt: "Arte Digital", it: "Arte Digitale", zh: "数字艺术", ja: "デジタルアート", ar: "الفن الرقمي", hi: "डिजिटल कला" },
+  "Ecology": { en: "Ecology", es: "Ecología", fr: "Écologie", de: "Ökologie", pt: "Ecologia", it: "Ecologia", zh: "生态学", ja: "生態学", ar: "علم البيئة", hi: "पारिस्थितिकी" },
+  "Economics": { en: "Economics", es: "Economía", fr: "Économie", de: "Wirtschaft", pt: "Economia", it: "Economia", zh: "经济学", ja: "経済学", ar: "الاقتصاد", hi: "अर्थशास्त्र" },
+  "Education": { en: "Education", es: "Educación", fr: "Éducation", de: "Bildung", pt: "Educação", it: "Educazione", zh: "教育", ja: "教育", ar: "تعليم", hi: "शिक्षा" },
+  "Engineering": { en: "Engineering", es: "Ingeniería", fr: "Ingénierie", de: "Ingenieurwesen", pt: "Engenharia", it: "Ingegneria", zh: "工程学", ja: "工学", ar: "الهندسة", hi: "अभियांत्रिकी" },
+  "English": { en: "English", es: "Inglés", fr: "Anglais", de: "Englisch", pt: "Inglês", it: "Inglese", zh: "英语", ja: "英語", ar: "الإنجليزية", hi: "अंग्रेज़ी" },
+  "Entertainment": { en: "Entertainment", es: "Entretenimiento", fr: "Divertissement", de: "Unterhaltung", pt: "Entretenimento", it: "Intrattenimento", zh: "娱乐", ja: "エンターテイメント", ar: "ترفيه", hi: "मनोरंजन" },
+  "Entomology": { en: "Entomology", es: "Entomología", fr: "Entomologie", de: "Entomologie", pt: "Entomologia", it: "Entomologia", zh: "昆虫学", ja: "昆虫学", ar: "علم الحشرات", hi: "कीट विज्ञान" },
+  "Film": { en: "Film", es: "Cine", fr: "Cinéma", de: "Film", pt: "Cinema", it: "Cinema", zh: "电影", ja: "映画", ar: "السينما", hi: "फ़िल्म" },
+  "Gastronomy": { en: "Gastronomy", es: "Gastronomía", fr: "Gastronomie", de: "Gastronomie", pt: "Gastronomia", it: "Gastronomia", zh: "美食学", ja: "美食学", ar: "فن الطهي", hi: "पाकशास्त्र" },
+  "Geography": { en: "Geography", es: "Geografía", fr: "Géographie", de: "Geografie", pt: "Geografia", it: "Geografia", zh: "地理", ja: "地理", ar: "جغرافيا", hi: "भूगोल" },
+  "Geology": { en: "Geology", es: "Geología", fr: "Géologie", de: "Geologie", pt: "Geologia", it: "Geologia", zh: "地质学", ja: "地質学", ar: "الجيولوجيا", hi: "भूविज्ञान" },
+  "Geometry": { en: "Geometry", es: "Geometría", fr: "Géométrie", de: "Geometrie", pt: "Geometria", it: "Geometria", zh: "几何", ja: "幾何学", ar: "الهندسة", hi: "ज्यामिति" },
+  "Health": { en: "Health", es: "Salud", fr: "Santé", de: "Gesundheit", pt: "Saúde", it: "Salute", zh: "健康", ja: "健康", ar: "الصحة", hi: "स्वास्थ्य" },
+  "History": { en: "History", es: "Historia", fr: "Histoire", de: "Geschichte", pt: "História", it: "Storia", zh: "历史", ja: "歴史", ar: "تاريخ", hi: "इतिहास" },
+  "Landmarks": { en: "Landmarks", es: "Monumentos", fr: "Monuments", de: "Wahrzeichen", pt: "Monumentos", it: "Monumenti", zh: "地标", ja: "名所", ar: "المعالم", hi: "स्मारक" },
+  "Language": { en: "Language", es: "Idioma", fr: "Langue", de: "Sprache", pt: "Idioma", it: "Lingua", zh: "语言", ja: "言語", ar: "لغة", hi: "भाषा" },
+  "Languages": { en: "Languages", es: "Idiomas", fr: "Langues", de: "Sprachen", pt: "Idiomas", it: "Lingue", zh: "语言", ja: "言語", ar: "اللغات", hi: "भाषाएँ" },
+  "Linguistics": { en: "Linguistics", es: "Lingüística", fr: "Linguistique", de: "Linguistik", pt: "Linguística", it: "Linguistica", zh: "语言学", ja: "言語学", ar: "اللغويات", hi: "भाषा विज्ञान" },
+  "Literature": { en: "Literature", es: "Literatura", fr: "Littérature", de: "Literatur", pt: "Literatura", it: "Letteratura", zh: "文学", ja: "文学", ar: "الأدب", hi: "साहित्य" },
+  "Logic": { en: "Logic", es: "Lógica", fr: "Logique", de: "Logik", pt: "Lógica", it: "Logica", zh: "逻辑", ja: "論理", ar: "منطق", hi: "तर्क" },
+  "Marine Science": { en: "Marine Science", es: "Ciencias del Mar", fr: "Sciences Marines", de: "Meereswissenschaften", pt: "Ciências do Mar", it: "Scienze del Mare", zh: "海洋科学", ja: "海洋科学", ar: "علوم البحار", hi: "समुद्री विज्ञान" },
+  "Mathematics": { en: "Mathematics", es: "Matemáticas", fr: "Mathématiques", de: "Mathematik", pt: "Matemática", it: "Matematica", zh: "数学", ja: "数学", ar: "الرياضيات", hi: "गणित" },
+  "Memory": { en: "Memory", es: "Memoria", fr: "Mémoire", de: "Gedächtnis", pt: "Memória", it: "Memoria", zh: "记忆", ja: "記憶", ar: "ذاكرة", hi: "स्मृति" },
+  "Metallurgy": { en: "Metallurgy", es: "Metalurgia", fr: "Métallurgie", de: "Metallurgie", pt: "Metalurgia", it: "Metallurgia", zh: "冶金学", ja: "冶金学", ar: "علم المعادن", hi: "धातुकर्म" },
+  "Meteorology": { en: "Meteorology", es: "Meteorología", fr: "Météorologie", de: "Meteorologie", pt: "Meteorologia", it: "Meteorologia", zh: "气象学", ja: "気象学", ar: "الأرصاد الجوية", hi: "मौसम विज्ञान" },
+  "Music": { en: "Music", es: "Música", fr: "Musique", de: "Musik", pt: "Música", it: "Musica", zh: "音乐", ja: "音楽", ar: "الموسيقى", hi: "संगीत" },
+  "Mythology": { en: "Mythology", es: "Mitología", fr: "Mythologie", de: "Mythologie", pt: "Mitologia", it: "Mitologia", zh: "神话", ja: "神話", ar: "الأساطير", hi: "पौराणिक कथाएँ" },
+  "Navigation": { en: "Navigation", es: "Navegación", fr: "Navigation", de: "Navigation", pt: "Navegação", it: "Navigazione", zh: "导航", ja: "ナビゲーション", ar: "الملاحة", hi: "नेविगेशन" },
+  "Neuroscience": { en: "Neuroscience", es: "Neurociencia", fr: "Neuroscience", de: "Neurowissenschaft", pt: "Neurociência", it: "Neuroscienze", zh: "神经科学", ja: "神経科学", ar: "علم الأعصاب", hi: "तंत्रिका विज्ञान" },
+  "Nutrition": { en: "Nutrition", es: "Nutrición", fr: "Nutrition", de: "Ernährung", pt: "Nutrição", it: "Nutrizione", zh: "营养学", ja: "栄養学", ar: "التغذية", hi: "पोषण" },
+  "Optics": { en: "Optics", es: "Óptica", fr: "Optique", de: "Optik", pt: "Óptica", it: "Ottica", zh: "光学", ja: "光学", ar: "البصريات", hi: "प्रकाशिकी" },
+  "Paleontology": { en: "Paleontology", es: "Paleontología", fr: "Paléontologie", de: "Paläontologie", pt: "Paleontologia", it: "Paleontologia", zh: "古生物学", ja: "古生物学", ar: "علم الحفريات", hi: "जीवाश्म विज्ञान" },
+  "Particle Physics": { en: "Particle Physics", es: "Física de Partículas", fr: "Physique des Particules", de: "Teilchenphysik", pt: "Física de Partículas", it: "Fisica delle Particelle", zh: "粒子物理", ja: "素粒子物理学", ar: "فيزياء الجسيمات", hi: "कण भौतिकी" },
+  "Philosophy": { en: "Philosophy", es: "Filosofía", fr: "Philosophie", de: "Philosophie", pt: "Filosofia", it: "Filosofia", zh: "哲学", ja: "哲学", ar: "الفلسفة", hi: "दर्शन" },
+  "Physics": { en: "Physics", es: "Física", fr: "Physique", de: "Physik", pt: "Física", it: "Fisica", zh: "物理", ja: "物理学", ar: "الفيزياء", hi: "भौतिकी" },
+  "Programming": { en: "Programming", es: "Programación", fr: "Programmation", de: "Programmierung", pt: "Programação", it: "Programmazione", zh: "编程", ja: "プログラミング", ar: "البرمجة", hi: "प्रोग्रामिंग" },
+  "Science": { en: "Science", es: "Ciencia", fr: "Science", de: "Wissenschaft", pt: "Ciência", it: "Scienza", zh: "科学", ja: "科学", ar: "علوم", hi: "विज्ञान" },
+  "Signals": { en: "Signals", es: "Señales", fr: "Signaux", de: "Signale", pt: "Sinais", it: "Segnali", zh: "信号", ja: "信号", ar: "الإشارات", hi: "संकेत" },
+  "Space": { en: "Space", es: "Espacio", fr: "Espace", de: "Weltraum", pt: "Espaço", it: "Spazio", zh: "太空", ja: "宇宙", ar: "الفضاء", hi: "अंतरिक्ष" },
+  "Spatial Reasoning": { en: "Spatial Reasoning", es: "Razonamiento Espacial", fr: "Raisonnement Spatial", de: "Räumliches Denken", pt: "Raciocínio Espacial", it: "Ragionamento Spaziale", zh: "空间推理", ja: "空間推理", ar: "الاستدلال المكاني", hi: "स्थानिक तर्क" },
+  "Sports": { en: "Sports", es: "Deportes", fr: "Sports", de: "Sport", pt: "Esportes", it: "Sport", zh: "体育", ja: "スポーツ", ar: "الرياضة", hi: "खेल" },
+  "Technology": { en: "Technology", es: "Tecnología", fr: "Technologie", de: "Technologie", pt: "Tecnologia", it: "Tecnologia", zh: "技术", ja: "技術", ar: "تكنولوجيا", hi: "प्रौद्योगिकी" },
+  "Timekeeping": { en: "Timekeeping", es: "Medición del Tiempo", fr: "Chronométrie", de: "Zeitmessung", pt: "Cronometragem", it: "Cronometria", zh: "计时", ja: "計時", ar: "قياس الوقت", hi: "समय मापन" },
+  "Trivia": { en: "Trivia", es: "Trivia", fr: "Culture Générale", de: "Trivia", pt: "Trivia", it: "Trivia", zh: "冷知识", ja: "雑学", ar: "معلومات عامة", hi: "सामान्य ज्ञान" },
+  "Vocabulary": { en: "Vocabulary", es: "Vocabulario", fr: "Vocabulaire", de: "Vokabular", pt: "Vocabulário", it: "Vocabolario", zh: "词汇", ja: "語彙", ar: "المفردات", hi: "शब्दावली" },
+  "Word": { en: "Word", es: "Palabra", fr: "Mot", de: "Wort", pt: "Palavra", it: "Parola", zh: "词汇", ja: "言葉", ar: "كلمة", hi: "शब्द" },
+};
+
+// Normalized lookup — manifest category strings may drift in case or
+// whitespace, so keys are compared lowercased and trimmed.
+const CATEGORY_LOOKUP = Object.fromEntries(
+  Object.entries(CATEGORY_LABELS).map(([name, labels]) => [name.trim().toLowerCase(), labels])
+);
+
+// Localized display label for a canonical English category name.
+// Filtering and state always keep the canonical English value — this
+// is a display-only lookup with a safe English fallback.
+function tCategory(category, lang) {
+  const row = CATEGORY_LOOKUP[(category || '').trim().toLowerCase()];
+  return (row && (row[lang] || row.en)) || category;
+}
