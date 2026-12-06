@@ -50,6 +50,23 @@ function applyI18n() {
   renderProfileCard();
 }
 
+// Single entry point for language changes — persists the choice, repaints
+// every portal label, syncs the header select, and reloads an open game
+// iframe in the new language (explicit switch → cache-busted URL).
+function setLanguage(code) {
+  if (!SUPPORTED_LANGS.includes(code) || code === currentLang) return;
+  currentLang = code;
+  localStorage.setItem(LANG_KEY, currentLang);
+  const sel = document.getElementById('lang-select');
+  if (sel) sel.value = currentLang;
+  applyI18n();
+  renderGoogleButton();
+  if (activeGame) {
+    document.getElementById('player-frame').src = buildGameUrl(activeGame, true);
+    showBackToGames(); // the reload lands on the game's title screen
+  }
+}
+
 function buildLangSelect() {
   const sel = document.getElementById('lang-select');
   sel.innerHTML = '';
@@ -60,12 +77,7 @@ function buildLangSelect() {
     sel.appendChild(opt);
   });
   sel.value = currentLang;
-  sel.addEventListener('change', () => {
-    currentLang = sel.value;
-    localStorage.setItem(LANG_KEY, currentLang);
-    applyI18n();
-    renderGoogleButton();
-  });
+  sel.addEventListener('change', () => setLanguage(sel.value));
 }
 
 /* ═══ Favorites (localStorage) ═══ */
@@ -400,17 +412,63 @@ function closeDrawer() {
 }
 
 /* ═══ Player overlay ═══ */
+// Builds the iframe URL for a game. `lang` always reflects the portal's
+// current language; `v=<timestamp>` is only appended on explicit user
+// actions (opening a game or switching language) so normal renders never
+// bust the cache.
+function buildGameUrl(game, bustCache) {
+  const url = new URL(game.url);
+  url.searchParams.set('lang', currentLang);
+  if (bustCache) url.searchParams.set('v', Date.now().toString());
+  return url.toString();
+}
+
+// Back-to-games button visibility — games hide it during active gameplay
+// and restore it on their title screen.
+function hideBackToGames() {
+  const btn = document.getElementById('player-back');
+  if (!btn) return;
+  btn.hidden = true;
+  btn.style.setProperty('display', 'none', 'important');
+}
+
+function showBackToGames() {
+  const btn = document.getElementById('player-back');
+  if (!btn) return;
+  btn.hidden = false;
+  btn.style.setProperty('display', 'inline-flex', 'important');
+}
+
+// Unconditional top-level bridge listener: games postMessage either raw
+// objects or JSON strings describing round/game state.
+window.addEventListener('message', (event) => {
+  let payload = event && event.data;
+  if (typeof payload === 'string') {
+    try { payload = JSON.parse(payload); } catch { return; }
+  }
+  if (!payload || typeof payload !== 'object') return;
+  const type = payload.type;
+  if (type === 'GAME_STATE_CHANGE') {
+    if (payload.inGameplay === true) hideBackToGames();
+    else if (payload.inGameplay === false) showBackToGames();
+  } else if (type === 'ROUND_START' || type === 'GAME_START' || type === 'GAME_BEGIN') {
+    // Conservative fallback for games that don't send GAME_STATE_CHANGE.
+    hideBackToGames();
+  } else if (
+    type === 'ROUND_END' || type === 'GAME_OVER' || type === 'GAME_END' ||
+    type === 'RETURN_TO_TITLE' || type === 'EXIT_TO_TITLE'
+  ) {
+    showBackToGames();
+  }
+});
+
 function openPlayer(game) {
   activeGame = game;
   recordGamePlay(game.id);
   const overlay = document.getElementById('player-overlay');
   document.getElementById('player-title').textContent = game.title;
-  // Games serve English UI — pass lang=en so the hosted build never
-  // guesses the browser locale differently.
-  const url = new URL(game.url);
-  url.searchParams.set('lang', 'en');
-  url.searchParams.set('v', Date.now().toString());
-  document.getElementById('player-frame').src = url.toString();
+  document.getElementById('player-frame').src = buildGameUrl(game, true);
+  showBackToGames(); // fresh load always lands on the game's title screen
   syncPlayerFavButton();
   overlay.style.display = 'flex';
   document.body.style.overflow = 'hidden';
@@ -422,6 +480,7 @@ function closePlayer() {
   overlay.style.display = 'none';
   document.body.style.overflow = '';
   activeGame = null;
+  showBackToGames(); // reset for the next game open
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   // Returning to the catalog from the player deals a fresh order.
   reshuffleGames();
@@ -761,12 +820,8 @@ function buildLangModal() {
     btn.className = 'lang-option' + (code === currentLang ? ' active' : '');
     btn.innerHTML = `<span>${escapeHtml(LANG_NAMES[code] || code)}</span>${code === currentLang ? '<span>✓</span>' : ''}`;
     btn.addEventListener('click', () => {
-      currentLang = code;
-      localStorage.setItem(LANG_KEY, code);
-      document.getElementById('lang-select').value = code;
-      applyI18n();
+      setLanguage(code);
       buildLangModal();
-      renderGoogleButton();
       closeModal('lang-modal');
     });
     list.appendChild(btn);
