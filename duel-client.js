@@ -111,6 +111,7 @@
                 '<div class="duel-result-streak" id="duel-result-streak"></div>' +
                 '<div class="duel-result-btns">' +
                   '<button class="duel-btn duel-btn-primary" id="duel-result-again">Play Again (1v1)</button>' +
+                  '<button class="duel-btn duel-btn-ghost" id="duel-result-share">📤 Share</button>' +
                   '<button class="duel-btn duel-btn-ghost" id="duel-result-close">Close</button>' +
                 '</div>' +
               '</div>' +
@@ -123,6 +124,7 @@
                   '<div class="duel-arena-elo" id="duel-arena-elo">— ELO</div>' +
                   '<div class="duel-arena-record" id="duel-arena-record"></div>' +
                   '<div class="duel-arena-streak" id="duel-arena-streak"></div>' +
+                  '<button class="duel-btn duel-btn-ghost duel-arena-share" id="duel-arena-share">📤 Share</button>' +
                 '</div>' +
                 '<div class="duel-arena-tabs">' +
                   '<button class="duel-tab active" data-tab="lb">Leaderboard</button>' +
@@ -149,8 +151,10 @@
         };
         $('duel-radar-cancel').addEventListener('click', cancelQueue);
         $('duel-result-again').addEventListener('click', rematch);
+        $('duel-result-share').addEventListener('click', doShare);
         $('duel-result-close').addEventListener('click', closeResultAndExit);
         $('duel-arena-close').addEventListener('click', closeArena);
+        $('duel-arena-share').addEventListener('click', doShare);
         els.arena.querySelectorAll('.duel-tab').forEach(function (tab) {
             tab.addEventListener('click', function () { switchArenaTab(tab.getAttribute('data-tab')); });
         });
@@ -673,6 +677,50 @@
     var arenaTab = 'lb';
     var arenaData = { lb: null, history: null };
 
+    // 📤 Share rank — native share sheet on mobile, clipboard + toast on desktop.
+    function shareText() {
+        var p = profile || {};
+        var tier = p.tier || 'Unranked';
+        var elo = p.elo != null ? p.elo : '—';
+        var streak = p.winStreak || 0;
+        return 'I am ' + tier + ' in SmarTokPlay 1v1 Ranked — ' + elo +
+            ' ELO, ' + streak + ' win streak! ⚔️ Play at https://edugames.smartok.app';
+    }
+    function doShare() {
+        var text = shareText();
+        if (navigator.share) {
+            navigator.share({ title: 'SmarTokPlay 1v1 Ranked', text: text, url: 'https://edugames.smartok.app' })
+                .catch(function () { /* user dismissed — non-fatal */ });
+            return;
+        }
+        var done = function () { toast('Copied to clipboard!'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+        } else {
+            fallbackCopy(text, done);
+        }
+    }
+    function fallbackCopy(text, done) {
+        try {
+            var ta = document.createElement('textarea');
+            ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select();
+            document.execCommand('copy'); document.body.removeChild(ta);
+            done();
+        } catch (e) { toast('Copy failed — ' + text.slice(0, 60)); }
+    }
+
+    // Circular opponent avatar for history rows — falls back to a colored
+    // initial badge when the URL is missing or fails to load.
+    function historyAvatarHtml(url, name) {
+        var initial = esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
+        var badge = '<span class="duel-hist-avatar duel-hist-avatar-fallback" style="background:' +
+            'hsl(' + (initial.charCodeAt(0) * 47 % 360) + ',70%,45%)">' + initial + '</span>';
+        if (!url) return badge;
+        return '<img class="duel-hist-avatar" src="' + esc(url) + '" alt="" ' +
+            'onerror="this.outerHTML=\'' + badge.replace(/'/g, '&#39;') + '\'">';
+    }
+
     function authedGet(path) {
         var headers = authHeaders();
         if (!headers) return Promise.resolve(null);
@@ -773,7 +821,8 @@
                     '<div class="duel-hist-top"><span class="duel-hist-game">' + esc(r.gameId || 'game') + '</span>' +
                     '<span class="duel-hist-badge duel-hist-' + outcome + '">' +
                     (outcome === 'win' ? 'Victory' : outcome === 'draw' ? 'Draw' : 'Defeat') + '</span></div>' +
-                    '<div class="duel-hist-sub">vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'AI' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
+                    '<div class="duel-hist-sub duel-hist-sub-opp">' + historyAvatarHtml(r.opponentAvatar, opp) +
+                    'vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'AI' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
                     ' · ' + (r.myScore || 0) + '—' + (r.opponentScore || 0) +
                     (d == null ? '' : ' · <b class="' + (d >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (d >= 0 ? '+' : '') + d + ' ELO</b>') +
                     '</div></div>';

@@ -483,3 +483,10 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   flex: 1 1 auto; min-height: 0; height: auto; width: 100%;
 }
 #duel-hud { width: 100%; box-sizing: border-box; }
+
+/* Duel arena — history avatars + share button */
+.duel-hist-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover;flex-shrink:0;display:inline-block;vertical-align:middle}
+.duel-hist-avatar-fallback{display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px}
+.duel-hist-sub-opp{display:flex;align-items:center;gap:6px}
+.duel-arena-share{margin-left:auto;font-size:11px;padding:4px 10px}
+.duel-arena-head{position:relative}
