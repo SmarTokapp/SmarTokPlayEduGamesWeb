@@ -38,9 +38,20 @@
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
     }
-    function getToken() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
+    // Legacy writes sometimes persist the token wrapped in quotes — strip
+    // them so the Bearer header is never malformed.
+    function cleanToken(raw) {
+        if (raw == null) return null;
+        var t = String(raw).replace(/^["']+|["']+$/g, '').trim();
+        return t || null;
+    }
+    function getToken() { try { return cleanToken(localStorage.getItem(TOKEN_KEY)); } catch (e) { return null; } }
     function getUser() {
         try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); } catch (e) { return null; }
+    }
+    function authHeaders() {
+        var t = getToken();
+        return t ? { 'Authorization': 'Bearer ' + t } : null;
     }
     function toast(msg) {
         if (typeof window.toast === 'function') { window.toast(msg); return; }
@@ -167,10 +178,10 @@
     }
 
     async function fetchProfile() {
+        var headers = authHeaders();
+        if (!headers) return; // guest — nothing to fetch, no 401/403 noise
         try {
-            var res = await fetch(API_BASE + '/api/duels/profile', {
-                headers: { 'Authorization': 'Bearer ' + getToken() }
-            });
+            var res = await fetch(API_BASE + '/api/duels/profile', { headers: headers });
             if (res.status === 401 || res.status === 403) {
                 // Stored JWT is expired/invalid — never leave the user
                 // spinning on the radar; force a clean re-auth instead.
@@ -206,27 +217,42 @@
     function ensureSocket() {
         if (socket && socket.connected) return Promise.resolve(socket);
         return new Promise(function (resolve, reject) {
+            if (typeof io !== 'function') {
+                reject(new Error('socket.io client not loaded'));
+                return;
+            }
+            var settled = false;
+            var fail = function (err) {
+                if (settled) return; settled = true;
+                clearTimeout(connectFailsafe);
+                var msg = err && (err.message || String(err)) || 'unknown';
+                console.warn('[DUEL] socket connect_error:', msg);
+                reject(new Error(msg));
+            };
             try {
                 socket = io(SOCKET_URL, {
                     transports: ['websocket'],
                     auth: { token: getToken() },
                     reconnection: true,
                     reconnectionAttempts: 5,
-                    reconnectionDelay: 1000
+                    reconnectionDelay: 1000,
+                    timeout: 20000
                 });
-            } catch (e) { reject(e); return; }
-            var done = false;
+            } catch (e) { fail(e); return; }
+            // Render free-tier cold starts can exceed the handshake window —
+            // give the first connect a hard cap so the radar never hangs.
+            var connectFailsafe = setTimeout(function () {
+                fail(new Error('connection timeout'));
+            }, 25000);
             socket.once('connect', function () {
-                if (done) return; done = true;
+                if (settled) return; settled = true;
+                clearTimeout(connectFailsafe);
                 var u = getUser();
                 socket.emit('user_connect', { userId: u && u.id ? String(u.id) : '', token: getToken() });
                 bindSocketHandlers();
                 resolve(socket);
             });
-            socket.once('connect_error', function (err) {
-                if (done) return; done = true;
-                reject(err);
-            });
+            socket.once('connect_error', fail);
         });
     }
 
@@ -445,7 +471,8 @@
         try {
             await ensureSocket();
         } catch (e) {
-            toast('Realtime connection failed — try again');
+            console.warn('[DUEL] ensureSocket failed:', e && e.message);
+            toast('Realtime connection failed — ' + ((e && e.message) || 'try again'));
             return;
         }
 
@@ -561,8 +588,9 @@
 
         // Refetch profile for the fresh streak/ELO after the update.
         var fresh = null;
-        try {
-            var res = await fetch(API_BASE + '/api/duels/profile', { headers: { 'Authorization': 'Bearer ' + getToken() } });
+        var refetchHeaders = authHeaders();
+        if (refetchHeaders) try {
+            var res = await fetch(API_BASE + '/api/duels/profile', { headers: refetchHeaders });
             var data = await res.json();
             if (data && data.success && data.profile) { fresh = data.profile; profile = data.profile; refreshProfilePill(); }
         } catch (e) { /* keep stale profile */ }
@@ -641,7 +669,9 @@
     var arenaData = { lb: null, history: null };
 
     function authedGet(path) {
-        return fetch(API_BASE + path, { headers: { 'Authorization': 'Bearer ' + getToken() } })
+        var headers = authHeaders();
+        if (!headers) return Promise.resolve(null);
+        return fetch(API_BASE + path, { headers: headers })
             .then(function (r) {
                 if (r.status === 401 || r.status === 403) { handleSessionExpired(); return null; }
                 return r.json();
