@@ -103,6 +103,23 @@
                   '<button class="duel-btn duel-btn-ghost" id="duel-result-close">Close</button>' +
                 '</div>' +
               '</div>' +
+            '</div>' +
+            // ⚔️ 1v1 Ranked Arena — stats header + leaderboard/history tabs
+            '<div id="duel-arena" class="duel-overlay" style="display:none">' +
+              '<div class="duel-card duel-arena-card">' +
+                '<div class="duel-arena-head">' +
+                  '<div class="duel-arena-tier" id="duel-arena-tier">—</div>' +
+                  '<div class="duel-arena-elo" id="duel-arena-elo">— ELO</div>' +
+                  '<div class="duel-arena-record" id="duel-arena-record"></div>' +
+                  '<div class="duel-arena-streak" id="duel-arena-streak"></div>' +
+                '</div>' +
+                '<div class="duel-arena-tabs">' +
+                  '<button class="duel-tab active" data-tab="lb">Leaderboard</button>' +
+                  '<button class="duel-tab" data-tab="history">Match History</button>' +
+                '</div>' +
+                '<div id="duel-arena-list" class="duel-arena-list"></div>' +
+                '<button class="duel-btn duel-btn-ghost" id="duel-arena-close">Close</button>' +
+              '</div>' +
             '</div>';
         document.body.appendChild(root);
         els = {
@@ -115,10 +132,17 @@
             tugFill: $('duel-tug-fill'), hudTimer: $('duel-hud-timer'),
             result: $('duel-result'), outcome: $('duel-result-outcome'),
             rScore: $('duel-result-score'), rElo: $('duel-result-elo'), rStreak: $('duel-result-streak'),
+            arena: $('duel-arena'), arenaTier: $('duel-arena-tier'), arenaElo: $('duel-arena-elo'),
+            arenaRecord: $('duel-arena-record'), arenaStreak: $('duel-arena-streak'),
+            arenaList: $('duel-arena-list'),
         };
         $('duel-radar-cancel').addEventListener('click', cancelQueue);
         $('duel-result-again').addEventListener('click', rematch);
         $('duel-result-close').addEventListener('click', closeResultAndExit);
+        $('duel-arena-close').addEventListener('click', closeArena);
+        els.arena.querySelectorAll('.duel-tab').forEach(function (tab) {
+            tab.addEventListener('click', function () { switchArenaTab(tab.getAttribute('data-tab')); });
+        });
         return els;
     }
 
@@ -147,12 +171,35 @@
             var res = await fetch(API_BASE + '/api/duels/profile', {
                 headers: { 'Authorization': 'Bearer ' + getToken() }
             });
+            if (res.status === 401 || res.status === 403) {
+                // Stored JWT is expired/invalid — never leave the user
+                // spinning on the radar; force a clean re-auth instead.
+                if (queuedGameId || (els && els.radar && els.radar.style.display !== 'none')) {
+                    handleSessionExpired();
+                }
+                return;
+            }
             var data = await res.json();
             if (data && data.success && data.profile) {
                 profile = data.profile;
                 refreshProfilePill();
+                refreshHubPill();
             }
         } catch (e) { /* offline — duel still works with defaults */ }
+    }
+
+    // Session expired mid-flow: close the radar, leave the queue, surface a
+    // clear message and route the user back through the auth modal.
+    function handleSessionExpired() {
+        if (socket && socket.connected) socket.emit('duel_queue_leave');
+        queuedGameId = null;
+        activePendingGame = null;
+        hideRadar();
+        profile = null;
+        refreshProfilePill();
+        refreshHubPill();
+        toast('Session expired — please sign in again');
+        if (typeof window.openAuthModal === 'function') window.openAuthModal();
     }
 
     /* ── Socket lifecycle ── */
@@ -194,7 +241,23 @@
         socket.on('duel_forfeit', onForfeit);
         socket.on('duel_abandoned', onAbandoned);
         socket.on('duel_rematch_request', onRematchRequest);
-        socket.on('duel_error', function (d) { toast('Duel error: ' + (d && (d.message || d.reason) || 'unknown')); });
+        socket.on('duel_error', function (d) {
+            if (d && (d.code === 'AUTH_REQUIRED' || /auth|sign in|session/i.test(String(d.message || '')))) {
+                handleSessionExpired();
+                return;
+            }
+            toast('Duel error: ' + (d && (d.message || d.reason) || 'unknown'));
+        });
+        // Presence-layer auth rejection (bad/expired JWT on user_connect).
+        socket.on('auth_error', function () { handleSessionExpired(); });
+        // A dead socket mid-search must never leave the radar spinning.
+        socket.on('disconnect', function () {
+            if (queuedGameId && els && els.radar && els.radar.style.display !== 'none') {
+                queuedGameId = null;
+                hideRadar();
+                toast('Connection lost — try again');
+            }
+        });
     }
 
     function unbindSocketHandlers() {
@@ -216,10 +279,15 @@
         radarTimer = setInterval(function () {
             els.radarTime.textContent = Math.floor((Date.now() - t0) / 1000) + 's';
         }, 500);
-        // Failsafe: never leave the user stuck if the socket drops silently.
+        // Failsafe: never leave the user stuck if the socket drops silently
+        // or the server is slow to wake — 12s hard cap, then bail out cleanly.
         setTimeout(function () {
-            if (queuedGameId && els.radar.style.display !== 'none') cancelQueue();
-        }, 45000);
+            if (queuedGameId && els.radar.style.display !== 'none') {
+                cancelQueue();
+                toast('No opponent found — try again');
+                if (typeof window.closePlayer === 'function') window.closePlayer();
+            }
+        }, 12000);
     }
 
     function hideRadar() {
@@ -568,6 +636,117 @@
         if (activeDuel || queuedGameId) cleanup();
     }
 
+    /* ── ⚔️ 1v1 Ranked Arena (leaderboard + match history) ── */
+    var arenaTab = 'lb';
+    var arenaData = { lb: null, history: null };
+
+    function authedGet(path) {
+        return fetch(API_BASE + path, { headers: { 'Authorization': 'Bearer ' + getToken() } })
+            .then(function (r) {
+                if (r.status === 401 || r.status === 403) { handleSessionExpired(); return null; }
+                return r.json();
+            })
+            .catch(function () { return null; });
+    }
+
+    // Header pill next to the store badge — shows ELO when a profile exists.
+    function refreshHubPill() {
+        var pill = $('duel-hub-elo');
+        if (!pill) return;
+        pill.textContent = profile ? (profile.tier + ' · ' + profile.elo) : '';
+    }
+
+    function openArena() {
+        ensureDom();
+        if (!getToken() || !getUser()) {
+            toast('Sign in to view the Ranked Arena');
+            if (typeof window.openAuthModal === 'function') window.openAuthModal();
+            return;
+        }
+        els.arena.style.display = 'flex';
+        renderArenaStats();
+        loadArenaTab(arenaTab, true);
+    }
+    function closeArena() { if (els.arena) els.arena.style.display = 'none'; }
+
+    function switchArenaTab(tab) {
+        arenaTab = tab;
+        els.arena.querySelectorAll('.duel-tab').forEach(function (el) {
+            el.classList.toggle('active', el.getAttribute('data-tab') === tab);
+        });
+        loadArenaTab(tab, false);
+    }
+
+    function renderArenaStats() {
+        var p = profile;
+        els.arenaTier.textContent = p ? p.tier : '—';
+        els.arenaElo.textContent = p ? p.elo + ' ELO' : '— ELO';
+        if (p) {
+            var total = (p.wins || 0) + (p.losses || 0) + (p.draws || 0);
+            var winRate = total > 0 ? Math.round(((p.wins || 0) / total) * 100) : 0;
+            els.arenaRecord.textContent = (p.wins || 0) + 'W · ' + (p.losses || 0) + 'L · ' + winRate + '%';
+            els.arenaStreak.textContent = 'Streak ' + (p.winStreak || 0) + ' · Best ' + (p.bestWinStreak || 0);
+        } else {
+            els.arenaRecord.textContent = '';
+            els.arenaStreak.textContent = '';
+        }
+    }
+
+    function loadArenaTab(tab, force) {
+        var cached = arenaData[tab];
+        if (cached && !force) { renderArenaList(tab, cached); return; }
+        els.arenaList.innerHTML = '<div class="duel-arena-loading">Loading…</div>';
+        var path = tab === 'lb' ? '/api/duels/leaderboard' : '/api/duels/history';
+        authedGet(path).then(function (data) {
+            if (!data || !data.success) {
+                els.arenaList.innerHTML = '<div class="duel-arena-loading">' +
+                    esc((data && data.message) || 'Failed to load') + '</div>';
+                return;
+            }
+            arenaData[tab] = tab === 'lb' ? (data.leaderboard || []) : (data.history || []);
+            renderArenaList(tab, arenaData[tab]);
+        });
+    }
+
+    function renderArenaList(tab, rows) {
+        if (!rows || !rows.length) {
+            els.arenaList.innerHTML = '<div class="duel-arena-loading">No data yet — play a duel!</div>';
+            return;
+        }
+        var me = getUser() || {};
+        var myId = me.id != null ? String(me.id) : (profile && profile.userId != null ? String(profile.userId) : null);
+        var html = '';
+        if (tab === 'lb') {
+            rows.forEach(function (r) {
+                var isMe = myId && String(r.userId) === myId;
+                html += '<div class="duel-lb-row' + (isMe ? ' duel-lb-me' : '') + '">' +
+                    '<span class="duel-lb-rank">#' + r.rank + '</span>' +
+                    avatarHtml({ avatar_url: r.avatar, username: r.username }, 'duel-lb-avatar') +
+                    '<span class="duel-lb-name">' + esc(r.username || 'Player') + '</span>' +
+                    '<span class="duel-lb-tier">' + esc(r.tier || '') + '</span>' +
+                    '<span class="duel-lb-elo">' + (r.elo || 0) + '</span>' +
+                    '<span class="duel-lb-wl">' + (r.wins || 0) + 'W/' + (r.losses || 0) + 'L</span>' +
+                    '</div>';
+            });
+        } else {
+            rows.forEach(function (r) {
+                var outcome = r.won ? 'win' : (r.drawn ? 'draw' : 'loss');
+                var opp = r.opponentUsername ||
+                    (r.opponentType === 'bot' ? 'AI Rival' : r.opponentType === 'ghost' ? 'Ghost' : 'Rival');
+                var d = r.eloDelta;
+                html += '<div class="duel-hist-row">' +
+                    '<div class="duel-hist-top"><span class="duel-hist-game">' + esc(r.gameId || 'game') + '</span>' +
+                    '<span class="duel-hist-badge duel-hist-' + outcome + '">' +
+                    (outcome === 'win' ? 'Victory' : outcome === 'draw' ? 'Draw' : 'Defeat') + '</span></div>' +
+                    '<div class="duel-hist-sub">vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'AI' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
+                    ' · ' + (r.myScore || 0) + '—' + (r.opponentScore || 0) +
+                    (d == null ? '' : ' · <b class="' + (d >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (d >= 0 ? '+' : '') + d + ' ELO</b>') +
+                    '</div></div>';
+            });
+        }
+        els.arenaList.innerHTML = html;
+    }
+
     /* ── Public API ── */
     window.DuelClient = {
         startDuel: startDuel,
@@ -576,8 +755,13 @@
         onGameReload: onGameReload,
         refreshProfilePill: refreshProfilePill,
         fetchProfile: fetchProfile,
+        openArena: openArena,
         getProfile: function () { return profile; }
     };
     refreshProfilePill();
-    fetchProfile(); // warm the ELO pill for card badges
+    refreshHubPill();
+    fetchProfile(); // warm the ELO pill for card badges + hub
+    // 🏆 Ranked Arena entry point in the header.
+    var hubBtn = $('duel-hub-btn');
+    if (hubBtn) hubBtn.addEventListener('click', openArena);
 })();
