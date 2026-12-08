@@ -77,6 +77,9 @@ function setLanguage(code) {
   applyI18n();
   renderGoogleButton();
   if (activeGame) {
+    // A language switch reloads the iframe — an active duel match can't
+    // survive the reload, so drop back to solo before rebuilding the URL.
+    if (window.DuelClient) DuelClient.onGameReload();
     document.getElementById('player-frame').src = buildGameUrl(activeGame, true);
     showBackToGames(); // the reload lands on the game's title screen
   }
@@ -342,6 +345,7 @@ function renderGrid() {
         <img src="${game.icon}" alt="${escapeHtml(game.title)}" loading="lazy" onerror="this.style.opacity='0.3'">
       </div>
       <button class="card-star" data-game-id="${escapeHtml(game.id)}">☆</button>
+      <button class="card-duel" data-game-id="${escapeHtml(game.id)}" title="1v1 Ranked Duel">⚔️</button>
       <div class="card-info">
         <div class="card-title">${escapeHtml(game.title)}</div>
         <div class="card-cat">${escapeHtml(tCategory(game.category, currentLang))}</div>
@@ -349,6 +353,12 @@ function renderGrid() {
     const star = card.querySelector('.card-star');
     syncStar(star, game.id);
     star.addEventListener('click', e => { e.stopPropagation(); toggleFavorite(game.id); });
+    // ⚔️ 1v1 Ranked Duel entry — card body tap stays Solo.
+    const duelBtn = card.querySelector('.card-duel');
+    duelBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (window.DuelClient) DuelClient.startDuel(game);
+    });
     card.addEventListener('click', () => openPlayer(game));
     frag.appendChild(card);
   });
@@ -464,6 +474,12 @@ window.addEventListener('message', (event) => {
   ) {
     showBackToGames();
   }
+
+  // ⚔️ Duel bridge messages (DUEL_READY / DUEL_PROGRESS / DUEL_RESULT) —
+  // forwarded to the duel client which owns socket relay + HUD updates.
+  if (window.DuelClient && payload && typeof payload === 'object') {
+    DuelClient.handleGameMessage(payload);
+  }
 });
 
 function openPlayer(game) {
@@ -479,6 +495,8 @@ function openPlayer(game) {
 }
 
 function closePlayer() {
+  // ⚔️ Tear down any active duel (queue, socket listeners, HUD, overlays).
+  if (window.DuelClient) DuelClient.cleanup();
   const overlay = document.getElementById('player-overlay');
   document.getElementById('player-frame').src = 'about:blank';
   overlay.style.display = 'none';
