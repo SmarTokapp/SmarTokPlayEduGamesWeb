@@ -4,7 +4,7 @@
 // (tug-of-war progress), and the match-result overlay.
 //
 // Talks to the backend duel engine (services/duelEngine.js):
-//   REST  GET /api/duels/profile            — ELO / tier / streak pill
+//   REST  GET /api/duels/profile            — RP / tier / streak pill
 //   Socket duel_queue_join / duel_queue_leave / duel_state / duel_result /
 //          duel_rematch  +  duel_matched / duel_state / duel_completed / ...
 // The game iframe receives ?mode=duel&seed=…&matchUuid=… and reports back
@@ -29,6 +29,10 @@
     var queuedGameId = null;
     var radarTimer = null;
     var hudTimer = null;
+    var vsTimer = null;
+    var duelChannel = null;          // BroadcastChannel fallback for DUEL_* frames
+    var resultFallbackTimer = null; // 4s local-comparison fallback if duel_completed stalls
+    var bridgeBound = false;        // window 'message' listener is bound once
     var els = {};
 
     /* ── Small helpers ── */
@@ -121,7 +125,7 @@
               '<div class="duel-card duel-arena-card">' +
                 '<div class="duel-arena-head">' +
                   '<div class="duel-arena-tier" id="duel-arena-tier">—</div>' +
-                  '<div class="duel-arena-elo" id="duel-arena-elo">— ELO</div>' +
+                  '<div class="duel-arena-elo" id="duel-arena-elo">— RP</div>' +
                   '<div class="duel-arena-record" id="duel-arena-record"></div>' +
                   '<div class="duel-arena-streak" id="duel-arena-streak"></div>' +
                   '<button class="duel-btn duel-btn-ghost duel-arena-share" id="duel-arena-share">📤 Share</button>' +
@@ -173,7 +177,7 @@
         document.querySelectorAll('.card-duel').forEach(function (btn) {
             if (profile) {
                 btn.innerHTML = '⚔️ <span class="card-duel-elo">' + profile.elo + '</span>';
-                btn.title = profile.tier + ' · ' + profile.elo + ' ELO · ' + (profile.winStreak || 0) + ' win streak';
+                btn.title = profile.tier + ' · ' + profile.elo + ' RP · ' + (profile.winStreak || 0) + ' win streak';
             } else {
                 btn.innerHTML = '⚔️';
                 btn.title = '1v1 Ranked Duel';
@@ -219,7 +223,12 @@
 
     /* ── Socket lifecycle ── */
     function ensureSocket() {
-        if (socket && socket.connected) return Promise.resolve(socket);
+        if (socket && socket.connected) {
+            // Re-bind after cleanup() unbound the handlers — otherwise a
+            // second duel on the same socket never receives duel_matched.
+            bindSocketHandlers();
+            return Promise.resolve(socket);
+        }
         return new Promise(function (resolve, reject) {
             if (typeof io !== 'function') {
                 reject(new Error('socket.io client not loaded'));
@@ -265,6 +274,7 @@
         socketHandlersBound = true;
         socket.on('duel_queue_status', onQueueStatus);
         socket.on('duel_matched', onMatched);
+        socket.on('duel_start', onDuelStart);
         socket.on('duel_state', onOpponentState);
         socket.on('duel_waiting_opponent', function () { setWaiting(true); });
         socket.on('duel_completed', onCompleted);
@@ -292,7 +302,7 @@
 
     function unbindSocketHandlers() {
         if (!socket) return;
-        ['duel_queue_status', 'duel_matched', 'duel_state', 'duel_waiting_opponent',
+        ['duel_queue_status', 'duel_matched', 'duel_start', 'duel_state', 'duel_waiting_opponent',
          'duel_completed', 'duel_forfeit', 'duel_abandoned', 'duel_rematch_request',
          'duel_error'].forEach(function (ev) { socket.off(ev); });
         socketHandlersBound = false;
@@ -347,7 +357,7 @@
         els.vsMe.innerHTML =
             avatarHtml({ avatar_url: me.avatar_url || me.avatar, username: myName }, 'duel-vs-avatar') +
             '<div class="duel-vs-name">' + esc(myName) + '</div>' +
-            '<div class="duel-vs-elo">' + myElo + ' ELO' + (myTier ? ' · ' + esc(myTier) : '') + '</div>';
+            '<div class="duel-vs-elo">' + myElo + ' RP' + (myTier ? ' · ' + esc(myTier) : '') + '</div>';
 
         var opp = match.opponent || {};
         var oppName = opp.username || opp.botName || 'Rival';
@@ -355,10 +365,11 @@
         els.vsOpp.innerHTML =
             avatarHtml({ avatar_url: opp.avatar, username: oppName }, 'duel-vs-avatar') +
             '<div class="duel-vs-name">' + esc(oppName) + '</div>' +
-            '<div class="duel-vs-elo">' + oppElo + ' ELO' + (match.opponentType ? ' · ' + esc(match.opponentType === 'bot' ? 'AI' : match.opponentType) : '') + '</div>';
+            '<div class="duel-vs-elo">' + oppElo + ' RP' + (match.opponentType ? ' · ' + esc(match.opponentType === 'bot' ? 'AI' : match.opponentType) : '') + '</div>';
 
         els.vs.style.display = 'flex';
-        setTimeout(function () {
+        clearTimeout(vsTimer);
+        vsTimer = setTimeout(function () {
             els.vs.style.display = 'none';
             if (done) done();
         }, 2000);
@@ -527,15 +538,70 @@
             role: mySide,
             oppSide: mySide === 'a' ? 'b' : 'a',
             myScore: 0, oppScore: 0,
-            startedAt: 0, resultSent: false,
+            startedAt: 0, resultSent: false, completed: false,
             opponentType: match.opponentType || 'live',
+            // Match-start gate: VS card done + iframe/bridge ready → emit
+            // duel_client_ready; server duel_start → DUEL_GO into the iframe.
+            vsDone: false, iframeLoaded: false, bridgeReady: false, readySent: false,
         };
 
+        // BroadcastChannel fallback: the duel-bridge inside the iframe posts
+        // DUEL_* payloads here too, so the result reaches us even if the
+        // postMessage frame hop is swallowed.
+        if (duelChannel) { try { duelChannel.close(); } catch (e) { /* ignore */ } duelChannel = null; }
+        try {
+            duelChannel = new BroadcastChannel('smartok_duel_' + match.matchUuid);
+            duelChannel.onmessage = function (ev) {
+                var d = ev && ev.data;
+                if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return; } }
+                if (d && typeof d === 'object' && typeof d.type === 'string') onGameMessage(d);
+            };
+        } catch (e) { duelChannel = null; /* BroadcastChannel unavailable */ }
+
         showVsCard(match, function () {
+            if (!activeDuel) return; // match was torn down during the VS card
             var frame = $(IFRAME_ID);
-            if (frame) frame.src = buildDuelUrl(game, match);
+            activeDuel.vsDone = true;
+            if (frame) {
+                frame.addEventListener('load', function onFrameLoad() {
+                    frame.removeEventListener('load', onFrameLoad);
+                    if (activeDuel) {
+                        activeDuel.iframeLoaded = true;
+                        // Small grace so DUEL_READY (bridge init) wins the race.
+                        setTimeout(maybeEmitClientReady, 400);
+                    }
+                });
+                frame.src = buildDuelUrl(game, match);
+            }
             showHud(match);
         });
+    }
+
+    // Emits duel_client_ready exactly once per match, after the VS card AND
+    // the iframe (or its duel-bridge DUEL_READY) are confirmed up.
+    function maybeEmitClientReady() {
+        if (!activeDuel || activeDuel.readySent || !activeDuel.vsDone) return;
+        if (!activeDuel.bridgeReady && !activeDuel.iframeLoaded) return;
+        activeDuel.readySent = true;
+        if (socket && socket.connected) {
+            socket.emit('duel_client_ready', { matchUuid: activeDuel.matchUuid });
+        }
+    }
+
+    // Server duel_start → both players begin at the same instant: reset the
+    // HUD clock and release the iframe's "Get Ready" input lock via DUEL_GO.
+    function onDuelStart(d) {
+        if (!activeDuel || !d || d.matchUuid !== activeDuel.matchUuid) return;
+        activeDuel.startedAt = Date.now();
+        if (els.hudTimer) els.hudTimer.textContent = '0:00';
+        sendGoToGame();
+    }
+    function sendGoToGame() {
+        if (!activeDuel) return;
+        var payload = JSON.stringify({ type: 'DUEL_GO', matchUuid: activeDuel.matchUuid });
+        var frame = $(IFRAME_ID);
+        try { if (frame && frame.contentWindow) frame.contentWindow.postMessage(payload, '*'); } catch (e) { /* ignore */ }
+        try { if (duelChannel) duelChannel.postMessage(payload); } catch (e) { /* ignore */ }
     }
 
     var lastStateEmit = 0;
@@ -544,7 +610,12 @@
         if (payload.matchUuid && payload.matchUuid !== activeDuel.matchUuid) return;
         var type = payload.type;
         if (type === 'DUEL_READY') {
-            // iframe bridge is alive — nothing to do yet
+            // Bridge is alive inside the loaded game — counts as iframe-ready.
+            if (activeDuel) {
+                activeDuel.bridgeReady = true;
+                activeDuel.iframeLoaded = true;
+                maybeEmitClientReady();
+            }
         } else if (type === 'DUEL_PROGRESS') {
             var score = Math.max(0, Math.round(Number(payload.score) || 0));
             activeDuel.myScore = score;
@@ -557,6 +628,7 @@
                 socket.emit('duel_state', {
                     matchUuid: activeDuel.matchUuid,
                     score: score,
+                    delta: Math.round(Number(payload.delta) || 0),
                     level: payload.level || 0,
                     progress: payload.elapsedMs || 0
                 });
@@ -573,7 +645,34 @@
                     timeline: Array.isArray(payload.timeline) ? payload.timeline : []
                 });
             }
+            // Fallback: if duel_completed is delayed by network latency the
+            // player still sees their score vs. the opponent's latest HUD score.
+            clearTimeout(resultFallbackTimer);
+            resultFallbackTimer = setTimeout(function () {
+                if (activeDuel && !activeDuel.completed) showFallbackResult();
+            }, 4000);
+        } else if (type === 'DUEL_PLAY_AGAIN') {
+            // Bridge saw a post-game-over restart click or a score reset —
+            // tear down the dead match and re-queue for a FRESH opponent/seed.
+            if (activeDuel && payload.matchUuid === activeDuel.matchUuid) requeueFresh();
         }
+    }
+
+    // Local comparison shown when duel_completed hasn't arrived within 4s of
+    // the player finishing — uses the opponent's latest duel_state score.
+    function showFallbackResult() {
+        if (!activeDuel || activeDuel.completed) return;
+        activeDuel.completed = true;
+        var my = Math.max(0, Math.round(activeDuel.myScore || 0));
+        var opp = Math.max(0, Math.round(activeDuel.oppScore || 0));
+        var outcome = my === opp ? 'draw' : (my > opp ? 'win' : 'loss');
+        els.outcome.textContent = outcome === 'win' ? '🏆 VICTORY' : outcome === 'draw' ? '🤝 DRAW' : '💀 DEFEAT';
+        els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
+        els.rScore.textContent = my + ' — ' + opp;
+        els.rElo.innerHTML = '<span class="duel-elo-pending">Finalizing…</span>';
+        els.rStreak.textContent = profile ? 'Win streak: ' + (profile.winStreak || 0) : '';
+        els.result.style.display = 'flex';
+        els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? 'won' : outcome === 'draw' ? 'draw' : 'lost');
     }
 
     function onOpponentState(d) {
@@ -587,6 +686,8 @@
 
     async function onCompleted(d) {
         if (!activeDuel || !d || d.matchUuid !== activeDuel.matchUuid) return;
+        if (activeDuel.completed) return; // fallback result already shown
+        clearTimeout(resultFallbackTimer);
         var mySideLetter = activeDuel.role; // 'a' | 'b'
         var myScore = mySideLetter === 'a' ? (d.scores ? d.scores.a : 0) : (d.scores ? d.scores.b : 0);
         var oppScore = mySideLetter === 'a' ? (d.scores ? d.scores.b : 0) : (d.scores ? d.scores.a : 0);
@@ -603,7 +704,7 @@
             var data = await res.json();
             if (data && data.success && data.profile) { fresh = data.profile; profile = data.profile; refreshProfilePill(); }
         } catch (e) { /* keep stale profile */ }
-        // K-factor depends on each player's own ELO, so side deltas aren't
+        // K-factor depends on each player's own RP, so side deltas aren't
         // exact negations — prefer the authoritative profile diff.
         if (fresh && prevElo != null) eloDelta = fresh.elo - prevElo;
 
@@ -611,8 +712,8 @@
         els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
         els.rScore.textContent = (myScore || 0) + ' — ' + (oppScore || 0);
         els.rElo.innerHTML = eloDelta == null ? '' :
-            '<span class="' + (eloDelta >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (eloDelta >= 0 ? '+' : '') + eloDelta + ' ELO</span>' +
-            (fresh ? ' · ' + fresh.elo + ' ELO · ' + esc(fresh.tier) : '');
+            '<span class="' + (eloDelta >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (eloDelta >= 0 ? '+' : '') + eloDelta + ' RP</span>' +
+            (fresh ? ' · ' + fresh.elo + ' RP · ' + esc(fresh.tier) : '');
         els.rStreak.textContent = fresh ? 'Win streak: ' + (fresh.winStreak || 0) : '';
         els.result.style.display = 'flex';
         els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? 'won' : outcome === 'draw' ? 'draw' : 'lost');
@@ -635,13 +736,15 @@
     }
 
     /* ── Result overlay actions ── */
-    function rematch() {
-        var game = activeDuel && activeDuel.game;
-        els.result.style.display = 'none';
-        activeDuel = null;
-        hideHud();
+    // Fresh rematch: fully tear down the finished match, then re-queue so the
+    // player gets a brand-new opponent, avatar, and seed every time.
+    function requeueFresh() {
+        var game = (activeDuel && activeDuel.game) || activePendingGame;
+        cleanup();
         if (game) startDuel(game);
     }
+
+    function rematch() { requeueFresh(); }
 
     function closeResultAndExit() {
         els.result.style.display = 'none';
@@ -656,6 +759,9 @@
         }
         queuedGameId = null;
         activePendingGame = null;
+        clearTimeout(resultFallbackTimer);
+        clearTimeout(vsTimer);
+        if (duelChannel) { try { duelChannel.close(); } catch (e) { /* ignore */ } duelChannel = null; }
         hideRadar();
         hideHud();
         if (els.result) els.result.style.display = 'none';
@@ -684,7 +790,7 @@
         var elo = p.elo != null ? p.elo : '—';
         var streak = p.winStreak || 0;
         return 'I am ' + tier + ' in SmarTokPlay 1v1 Ranked — ' + elo +
-            ' ELO, ' + streak + ' win streak! ⚔️ Play at https://edugames.smartok.app';
+            ' RP, ' + streak + ' win streak! ⚔️ Play at https://edugames.smartok.app';
     }
     function doShare() {
         var text = shareText();
@@ -714,11 +820,18 @@
     // initial badge when the URL is missing or fails to load.
     function historyAvatarHtml(url, name) {
         var initial = esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
+        var hue = (initial.charCodeAt(0) * 47) % 360;
         var badge = '<span class="duel-hist-avatar duel-hist-avatar-fallback" style="background:' +
-            'hsl(' + (initial.charCodeAt(0) * 47 % 360) + ',70%,45%)">' + initial + '</span>';
+            'hsl(' + hue + ',70%,45%)">' + initial + '</span>';
         if (!url) return badge;
-        return '<img class="duel-hist-avatar" src="' + esc(url) + '" alt="" ' +
-            'onerror="this.outerHTML=\'' + badge.replace(/'/g, '&#39;') + '\'">';
+        // Wrapper + sibling fallback: onerror only toggles display — no HTML
+        // nested inside a quoted attribute (that caused the broken 2">vs markup).
+        return '<span class="duel-hist-avatar-wrap">' +
+            '<img class="duel-hist-avatar" src="' + esc(url) + '" alt="' + esc(name || '') + '" ' +
+            'onerror="this.style.display=\'none\';var n=this.nextElementSibling;if(n)n.style.display=\'inline-flex\'">' +
+            '<span class="duel-hist-avatar duel-hist-avatar-fallback" style="background:hsl(' + hue +
+            ',70%,45%);display:none">' + initial + '</span>' +
+            '</span>';
     }
 
     function authedGet(path) {
@@ -763,7 +876,7 @@
     function renderArenaStats() {
         var p = profile;
         els.arenaTier.textContent = p ? p.tier : '—';
-        els.arenaElo.textContent = p ? p.elo + ' ELO' : '— ELO';
+        els.arenaElo.textContent = p ? p.elo + ' RP' : '— RP';
         if (p) {
             var total = (p.wins || 0) + (p.losses || 0) + (p.draws || 0);
             var winRate = total > 0 ? Math.round(((p.wins || 0) / total) * 100) : 0;
@@ -824,7 +937,7 @@
                     '<div class="duel-hist-sub duel-hist-sub-opp">' + historyAvatarHtml(r.opponentAvatar, opp) +
                     'vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'AI' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
                     ' · ' + (r.myScore || 0) + '—' + (r.opponentScore || 0) +
-                    (d == null ? '' : ' · <b class="' + (d >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (d >= 0 ? '+' : '') + d + ' ELO</b>') +
+                    (d == null ? '' : ' · <b class="' + (d >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (d >= 0 ? '+' : '') + d + ' RP</b>') +
                     '</div></div>';
             });
         }
@@ -842,9 +955,23 @@
         openArena: openArena,
         getProfile: function () { return profile; }
     };
+    // Direct window 'message' listener for DUEL_* frames — complements the
+    // app.js forwarder and survives any event.source equality quirks across
+    // frame boundaries. handleGameMessage/onGameMessage is idempotent
+    // (resultSent / completed guards) so duplicates are harmless.
+    if (!bridgeBound) {
+        bridgeBound = true;
+        window.addEventListener('message', function (ev) {
+            var d = ev && ev.data;
+            if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return; } }
+            if (d && typeof d === 'object' && typeof d.type === 'string' && d.type.indexOf('DUEL_') === 0) {
+                onGameMessage(d);
+            }
+        });
+    }
     refreshProfilePill();
     refreshHubPill();
-    fetchProfile(); // warm the ELO pill for card badges + hub
+    fetchProfile(); // warm the RP pill for card badges + hub
     // 🏆 Ranked Arena entry point in the header.
     var hubBtn = $('duel-hub-btn');
     if (hubBtn) hubBtn.addEventListener('click', openArena);
