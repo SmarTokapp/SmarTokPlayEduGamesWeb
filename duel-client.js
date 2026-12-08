@@ -378,6 +378,9 @@
         } else if (overlay && els.hud.parentNode !== overlay) {
             overlay.appendChild(els.hud);
         }
+        // Guarantee the overlay stays a flex column while the HUD is live so
+        // the bar gets its own row and can never overlay the game canvas.
+        if (overlay) overlay.classList.add('duel-active');
         els.hud.style.display = 'flex';
 
         var myName = (match.you && match.you.username) || me.username || me.name || 'You';
@@ -412,6 +415,8 @@
     function hideHud() {
         clearInterval(hudTimer);
         if (els.hud) els.hud.style.display = 'none';
+        var overlay = $(PLAYER_OVERLAY_ID);
+        if (overlay) overlay.classList.remove('duel-active');
     }
 
     function updateTugBar() {

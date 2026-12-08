@@ -471,3 +471,15 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .duel-hist-sub{color:#9fb3c8;font-size:11px;margin-top:3px}
 .duel-elo-pos{color:#5ff;font-weight:700}
 .duel-elo-neg{color:#ff8aa5;font-weight:700}
+
+/* Duel HUD layout — the bar is a real flex row above the iframe so it
+   can never overlap the game canvas/HUD. */
+.player-overlay.duel-active { display: flex !important; flex-direction: column; }
+.player-overlay.duel-active #duel-hud {
+  position: relative; z-index: 6; flex: 0 0 auto; width: 100%;
+  box-sizing: border-box;
+}
+.player-overlay.duel-active #player-frame {
+  flex: 1 1 auto; min-height: 0; height: auto; width: 100%;
+}
+#duel-hud { width: 100%; box-sizing: border-box; }
