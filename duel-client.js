@@ -27,6 +27,12 @@
     var profile = null;          // {elo, tier, wins, losses, draws, winStreak, bestWinStreak}
     var activeDuel = null;       // {matchUuid, gameId, game, mySide:'a'|'b', oppSide, myScore, oppScore, role, startedAt, resultSent}
     var queuedGameId = null;
+    // Cancel-safe matchmaking: searchSeq increments on every join/leave so a
+    // late duel_matched from a cancelled (or superseded) search is ignored.
+    var searchSeq = 0;
+    var isSearching = false;
+    var pendingSeq = 0;
+    var goBurstTimers = []; // DUEL_GO retry burst after duel_start
     var radarTimer = null;
     var hudTimer = null;
     var vsTimer = null;
@@ -341,6 +347,8 @@
         socket.on('disconnect', function () {
             if (queuedGameId && els && els.radar && els.radar.style.display !== 'none') {
                 queuedGameId = null;
+                isSearching = false;
+                pendingSeq = 0;
                 hideRadar();
                 toast('Connection lost — try again');
             }
@@ -383,9 +391,16 @@
     }
 
     function cancelQueue() {
+        // Invalidate the in-flight search BEFORE leaving — any late
+        // duel_matched is then ignored client-side too.
+        searchSeq++;
+        pendingSeq = 0;
+        isSearching = false;
         if (socket && socket.connected) socket.emit('duel_queue_leave');
         queuedGameId = null;
+        activePendingGame = null;
         hideRadar();
+        if (typeof window.closePlayer === 'function') window.closePlayer();
     }
 
     function onQueueStatus(d) {
@@ -548,6 +563,10 @@
             return;
         }
 
+        // New search generation — supersedes any previous in-flight join.
+        searchSeq++;
+        pendingSeq = searchSeq;
+        isSearching = true;
         queuedGameId = game.id;
         showRadar(game);
         socket.emit('duel_queue_join', { gameId: game.id });
@@ -576,6 +595,13 @@
 
     /* ── Socket event handlers ── */
     function onMatched(match) {
+        // Stale-match guard: the user cancelled (or started a newer search)
+        // while the server was still matching — never launch that game.
+        if (!isSearching || pendingSeq !== searchSeq) {
+            if (socket && socket.connected) socket.emit('duel_queue_leave');
+            return;
+        }
+        isSearching = false;
         hideRadar();
         queuedGameId = null;
         var game = activePendingGame;
@@ -606,6 +632,7 @@
             // Match-start gate: VS card done + iframe/bridge ready → emit
             // duel_client_ready; server duel_start → DUEL_GO into the iframe.
             vsDone: false, iframeLoaded: false, bridgeReady: false, readySent: false,
+            goStarted: false,
         };
 
         // BroadcastChannel fallback: the duel-bridge inside the iframe posts
@@ -632,6 +659,8 @@
                         activeDuel.iframeLoaded = true;
                         // Small grace so DUEL_READY (bridge init) wins the race.
                         setTimeout(maybeEmitClientReady, 400);
+                        // Late load after duel_start → re-release the gate.
+                        if (activeDuel.goStarted) sendGoToGame();
                     }
                 });
                 frame.src = buildDuelUrl(game, match);
@@ -656,8 +685,18 @@
     function onDuelStart(d) {
         if (!activeDuel || !d || d.matchUuid !== activeDuel.matchUuid) return;
         activeDuel.startedAt = Date.now();
+        activeDuel.goStarted = true;
         if (els.hudTimer) els.hudTimer.textContent = '0:00';
         sendGoToGame();
+        // Retry burst — the bridge may still be inside its Get Ready gate or
+        // a frame hop may have swallowed the first DUEL_GO.
+        goBurstTimers.forEach(clearTimeout);
+        goBurstTimers = [0, 250, 500, 750, 1000, 1500, 2000].map(function (ms) {
+            return setTimeout(function () {
+                if (activeDuel && activeDuel.goStarted &&
+                    activeDuel.matchUuid === d.matchUuid) sendGoToGame();
+            }, ms);
+        });
     }
     function sendGoToGame() {
         if (!activeDuel) return;
@@ -678,6 +717,8 @@
                 activeDuel.bridgeReady = true;
                 activeDuel.iframeLoaded = true;
                 maybeEmitClientReady();
+                // Late DUEL_READY after duel_start → re-release the gate.
+                if (activeDuel.goStarted) sendGoToGame();
             }
         } else if (type === 'DUEL_PROGRESS') {
             var score = Math.max(0, Math.round(Number(payload.score) || 0));
@@ -821,6 +862,8 @@
 
     function onAbandoned() {
         toast('Duel abandoned');
+        isSearching = false;
+        pendingSeq = 0;
         activeDuel = null;
         hideHud();
     }
@@ -853,6 +896,12 @@
         }
         queuedGameId = null;
         activePendingGame = null;
+        // Invalidate any in-flight search and pending GO retries.
+        searchSeq++;
+        isSearching = false;
+        pendingSeq = 0;
+        goBurstTimers.forEach(clearTimeout);
+        goBurstTimers = [];
         clearTimeout(resultFallbackTimer);
         clearTimeout(vsTimer);
         if (duelChannel) { try { duelChannel.close(); } catch (e) { /* ignore */ } duelChannel = null; }
