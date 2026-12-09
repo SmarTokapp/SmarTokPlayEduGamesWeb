@@ -490,3 +490,59 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .duel-hist-sub-opp{display:flex;align-items:center;gap:6px}
 .duel-arena-share{margin-left:auto;font-size:11px;padding:4px 10px}
 .duel-arena-head{position:relative}
+
+.duel-hist-avatar-wrap{display:inline-flex;align-items:center;flex-shrink:0}
+
+.duel-elo-pending{color:#9fb3c8}
+
+
+/* ═══ Duel Phase-1 refinements ═══ */
+/* Readable ⚔️ Duel pill on game cards — high contrast, never a tiny icon. */
+.card-duel {
+  min-width: 0; height: auto; min-height: 26px; padding: 4px 10px;
+  border-radius: 999px; font-size: 0.72rem; font-weight: 800;
+  letter-spacing: 0.02em; white-space: nowrap;
+  background: linear-gradient(135deg, rgba(0,243,255,0.92), rgba(0,180,255,0.85));
+  color: #04121a; border: 1px solid rgba(255,255,255,0.55);
+  box-shadow: 0 2px 10px rgba(0,243,255,0.35);
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.card-duel:hover { background: linear-gradient(135deg, #00f3ff, #00b4ff); box-shadow: 0 0 16px rgba(0,243,255,0.55); }
+.card-duel-elo { font-size: 0.62rem; font-weight: 800; color: #04121a; opacity: 0.85; }
+
+/* 🎲 Random Duel quick-match button in the header. */
+.duel-random-btn {
+  background: linear-gradient(135deg, rgba(255,209,102,0.18), rgba(255,140,0,0.12));
+  border: 1px solid rgba(255,209,102,0.55); color: #ffe1a1;
+  border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 800;
+  cursor: pointer; transition: all .2s; white-space: nowrap;
+}
+.duel-random-btn:hover { background: rgba(255,209,102,0.28); box-shadow: 0 0 14px rgba(255,209,102,0.3); }
+
+/* Side-by-side victory/defeat card — You LEFT, Rival RIGHT. */
+.duel-result-players {
+  display: flex; align-items: stretch; justify-content: center;
+  gap: 10px; width: 100%; margin-top: 6px;
+}
+.duel-result-side {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  gap: 4px; padding: 10px 8px; border-radius: 14px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+}
+.duel-result-side:first-child { border-color: rgba(0,243,255,0.35); }
+.duel-result-side:last-child { border-color: rgba(255,46,99,0.35); }
+.duel-result-mid {
+  align-self: center; font-size: 0.8rem; font-weight: 900; color: #889;
+  padding: 0 2px;
+}
+.duel-result-avatar {
+  width: 52px; height: 52px; border-radius: 50%; object-fit: cover;
+  border: 2px solid rgba(255,255,255,0.25); background: #14141c;
+}
+.duel-result-avatar.duel-avatar-fallback {
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 1.3rem; font-weight: 800;
+}
+.duel-result-side-name { color: #fff; font-size: 0.82rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-result-side-score { color: #00f3ff; font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.duel-result-side:last-child .duel-result-side-score { color: #ff5c8a; }

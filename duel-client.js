@@ -35,6 +35,48 @@
     var bridgeBound = false;        // window 'message' listener is bound once
     var els = {};
 
+    /* ── Duel-eligible games & localized labels ──
+       Non-competitive sandbox/drawing hubs and multi-minigame titles can
+       NEVER be queued for 1v1 — mirrored by DUEL_EXCLUDED_GAMES in
+       SmarTokBackend/services/duelEngine.js. 'random' is the quick-match
+       sentinel resolved server-side to one deterministic game. */
+    var DUEL_EXCLUDED_GAMES = { 'pixel-painter': true };
+    window.DUEL_EXCLUDED_GAMES = DUEL_EXCLUDED_GAMES;
+    window.duelIsDuelable = function (gameId) { return !DUEL_EXCLUDED_GAMES[String(gameId || '')]; };
+    function isDuelable(gameId) { return window.duelIsDuelable(gameId); }
+    function uiLang() {
+        try { return (typeof currentLang !== 'undefined' && currentLang) || 'en'; } catch (e) { return 'en'; }
+    }
+    var DUEL_BTN_LABELS = {
+        es: '⚔️ Duelo', de: '⚔️ Duell', pt: '⚔️ Duelo', fr: '⚔️ Duel',
+        it: '⚔️ Duello', ru: '⚔️ ', uk: '⚔️ ', pl: '⚔️ Pojedynek',
+        nl: '⚔️ Duel', ro: '⚔️ Duel', tr: '⚔️ Düello', ar: '⚔️ مبارزة',
+        ja: '⚔️ デュエル', ko: '⚔️ 듀얼', zh: '⚔️ 对决', hi: '⚔️ द्वंद्व',
+        el: '⚔️ Μονομαχία', id: '⚔️ Duel', vi: '⚔️ Đấu', th: '⚔️ ดูเอล'
+    };
+    function duelBtnLabel() { return DUEL_BTN_LABELS[uiLang()] || '⚔️ Duel'; }
+    var RANDOM_DUEL_LABELS = {
+        es: '🎲 Duelo Aleatorio', de: '🎲 Zufallsduell', pt: '🎲 Duelo Aleatório',
+        fr: '🎲 Duel aléatoire', it: '🎲 Duello casuale', ru: '🎲  ',
+        uk: '🎲  ', pl: '🎲 Losowy pojedynek', nl: '🎲 Willekeurig duel',
+        ro: '🎲 Duel aleatoriu', tr: '🎲 Rastgele düello', ar: '🎲 مبارزة عشوائية',
+        ja: '🎲 ランダムデュエル', ko: '🎲 랜덤 듀얼', zh: '🎲 随机对决',
+        hi: '🎲 यादृच्छिक द्वंद्व', el: '🎲 Τυχαία μονομαχία', id: '🎲 Duel acak',
+        vi: '🎲 Đấu ngẫu nhiên', th: '🎲 ดูเอลสุ่ม'
+    };
+    function randomDuelLabel() { return RANDOM_DUEL_LABELS[uiLang()] || '🎲 Random Duel'; }
+    // Look up a catalog entry by game id — needed when a 'random' quick-match
+    // (or cross-game live pair) resolves to a different game than queued.
+    function findCatalogGame(id) {
+        try {
+            var list = (typeof games !== 'undefined' && games) ? games : [];
+            for (var i = 0; i < list.length; i++) {
+                if (String(list[i].id) === String(id) || String(list[i].slug) === String(id)) return list[i];
+            }
+        } catch (e) { /* catalog binding unavailable */ }
+        return null;
+    }
+
     /* ── Small helpers ── */
     function $(id) { return document.getElementById(id); }
     function esc(s) {
@@ -110,7 +152,11 @@
             '<div id="duel-result" class="duel-overlay" style="display:none">' +
               '<div class="duel-card duel-result-card">' +
                 '<div class="duel-result-outcome" id="duel-result-outcome">VICTORY</div>' +
-                '<div class="duel-result-score" id="duel-result-score"></div>' +
+                '<div class="duel-result-players">' +
+                  '<div class="duel-result-side" id="duel-result-me"></div>' +
+                  '<div class="duel-result-mid">VS</div>' +
+                  '<div class="duel-result-side" id="duel-result-opp"></div>' +
+                '</div>' +
                 '<div class="duel-result-elo" id="duel-result-elo"></div>' +
                 '<div class="duel-result-streak" id="duel-result-streak"></div>' +
                 '<div class="duel-result-btns">' +
@@ -148,7 +194,8 @@
             oppScore: $('duel-hud-opp-score'), oppAvatar: $('duel-hud-opp-avatar'),
             tugFill: $('duel-tug-fill'), hudTimer: $('duel-hud-timer'),
             result: $('duel-result'), outcome: $('duel-result-outcome'),
-            rScore: $('duel-result-score'), rElo: $('duel-result-elo'), rStreak: $('duel-result-streak'),
+            rMe: $('duel-result-me'), rOpp: $('duel-result-opp'),
+            rElo: $('duel-result-elo'), rStreak: $('duel-result-streak'),
             arena: $('duel-arena'), arenaTier: $('duel-arena-tier'), arenaElo: $('duel-arena-elo'),
             arenaRecord: $('duel-arena-record'), arenaStreak: $('duel-arena-streak'),
             arenaList: $('duel-arena-list'),
@@ -176,10 +223,10 @@
     function refreshProfilePill() {
         document.querySelectorAll('.card-duel').forEach(function (btn) {
             if (profile) {
-                btn.innerHTML = '⚔️ <span class="card-duel-elo">' + profile.elo + '</span>';
+                btn.innerHTML = duelBtnLabel() + ' <span class="card-duel-elo">' + profile.elo + '</span>';
                 btn.title = profile.tier + ' · ' + profile.elo + ' RP · ' + (profile.winStreak || 0) + ' win streak';
             } else {
-                btn.innerHTML = '⚔️';
+                btn.innerHTML = duelBtnLabel();
                 btn.title = '1v1 Ranked Duel';
             }
         });
@@ -469,6 +516,11 @@
     /* ── Matchmaking entry ── */
     async function startDuel(game) {
         if (!game || !game.id) return;
+        // Sandbox / multi-minigame hub titles can never be duel opponents.
+        if (game.id !== 'random' && !isDuelable(game.id)) {
+            toast('This game is not available for 1v1 duels');
+            return;
+        }
         ensureDom();
 
         // Ranked duels require a real account — guests get the login modal.
@@ -530,6 +582,15 @@
         activePendingGame = null;
         if (!game) return;
 
+        // 'random' quick-match (or any cross-game live pair) resolves server-
+        // side to the real gameId — swap in the catalog entry so the duel
+        // URL, title and scoring all target the resolved game.
+        var resolvedId = match.gameId || game.id;
+        if (String(game.id) !== String(resolvedId)) {
+            var rg = findCatalogGame(resolvedId);
+            if (rg) game = rg;
+        }
+
         var mySide = match.role === 'b' ? 'b' : 'a';
         activeDuel = {
             matchUuid: match.matchUuid,
@@ -537,6 +598,8 @@
             game: game,
             role: mySide,
             oppSide: mySide === 'a' ? 'b' : 'a',
+            me: match.you || null,
+            opp: match.opponent || null,
             myScore: 0, oppScore: 0,
             startedAt: 0, resultSent: false, completed: false,
             opponentType: match.opponentType || 'live',
@@ -658,6 +721,36 @@
         }
     }
 
+    /* ── Result card — side-by-side players (You LEFT, Rival RIGHT) ── */
+    function resultSideHtml(user, fallbackName, score) {
+        var name = (user && (user.username || user.name)) || fallbackName || '—';
+        var avatar = user && (user.avatar_url || user.avatar || user.avatarUrl);
+        return avatarHtml({ avatar_url: avatar, username: name }, 'duel-result-avatar') +
+            '<div class="duel-result-side-name">' + esc(name) + '</div>' +
+            '<div class="duel-result-side-score">' + (score == null ? '—' : score) + '</div>';
+    }
+
+    // Fills the VS-style result row: real avatars + usernames for BOTH
+    // players. duel_completed may carry fresher live briefs (d.players).
+    function fillResultPlayers(myScore, oppScore, d) {
+        if (!els.rMe || !els.rOpp) return;
+        var me = getUser() || {};
+        var players = d && d.players;
+        var myBrief = players && players[activeDuel.role];
+        var oppBrief = players && players[activeDuel.oppSide];
+        var myName = (myBrief && myBrief.username) ||
+            (activeDuel.me && (activeDuel.me.username || activeDuel.me.name)) ||
+            me.username || me.name || 'You';
+        var myAvatar = (myBrief && myBrief.avatar) ||
+            (activeDuel.me && (activeDuel.me.avatar || activeDuel.me.avatar_url)) ||
+            me.avatar_url || me.avatar;
+        var opp = oppBrief || activeDuel.opp || {};
+        var oppName = opp.username || opp.botName || 'Rival';
+        var oppAvatar = opp.avatar || opp.avatar_url;
+        els.rMe.innerHTML = resultSideHtml({ avatar_url: myAvatar, username: myName }, myName, myScore);
+        els.rOpp.innerHTML = resultSideHtml({ avatar_url: oppAvatar, username: oppName }, oppName, oppScore);
+    }
+
     // Local comparison shown when duel_completed hasn't arrived within 4s of
     // the player finishing — uses the opponent's latest duel_state score.
     function showFallbackResult() {
@@ -668,7 +761,7 @@
         var outcome = my === opp ? 'draw' : (my > opp ? 'win' : 'loss');
         els.outcome.textContent = outcome === 'win' ? '🏆 VICTORY' : outcome === 'draw' ? '🤝 DRAW' : '💀 DEFEAT';
         els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
-        els.rScore.textContent = my + ' — ' + opp;
+        fillResultPlayers(my, opp, null);
         els.rElo.innerHTML = '<span class="duel-elo-pending">Finalizing…</span>';
         els.rStreak.textContent = profile ? 'Win streak: ' + (profile.winStreak || 0) : '';
         els.result.style.display = 'flex';
@@ -686,7 +779,8 @@
 
     async function onCompleted(d) {
         if (!activeDuel || !d || d.matchUuid !== activeDuel.matchUuid) return;
-        if (activeDuel.completed) return; // fallback result already shown
+        // No early return on `completed`: a fallback "Finalizing…" card must
+        // be upgraded IN PLACE to the authoritative ±RP + real avatars.
         clearTimeout(resultFallbackTimer);
         var mySideLetter = activeDuel.role; // 'a' | 'b'
         var myScore = mySideLetter === 'a' ? (d.scores ? d.scores.a : 0) : (d.scores ? d.scores.b : 0);
@@ -710,7 +804,7 @@
 
         els.outcome.textContent = outcome === 'win' ? '🏆 VICTORY' : outcome === 'draw' ? '🤝 DRAW' : '💀 DEFEAT';
         els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
-        els.rScore.textContent = (myScore || 0) + ' — ' + (oppScore || 0);
+        fillResultPlayers(myScore || 0, oppScore || 0, d);
         els.rElo.innerHTML = eloDelta == null ? '' :
             '<span class="' + (eloDelta >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (eloDelta >= 0 ? '+' : '') + eloDelta + ' RP</span>' +
             (fresh ? ' · ' + fresh.elo + ' RP · ' + esc(fresh.tier) : '');
@@ -953,7 +1047,10 @@
         refreshProfilePill: refreshProfilePill,
         fetchProfile: fetchProfile,
         openArena: openArena,
-        getProfile: function () { return profile; }
+        getProfile: function () { return profile; },
+        isDuelable: isDuelable,
+        duelBtnLabel: duelBtnLabel,
+        randomDuelLabel: randomDuelLabel
     };
     // Direct window 'message' listener for DUEL_* frames — complements the
     // app.js forwarder and survives any event.source equality quirks across
@@ -975,4 +1072,12 @@
     // 🏆 Ranked Arena entry point in the header.
     var hubBtn = $('duel-hub-btn');
     if (hubBtn) hubBtn.addEventListener('click', openArena);
+    // 🎲 Random Duel quick-match — server resolves one deterministic game.
+    var rndBtn = $('duel-random-btn');
+    if (rndBtn) {
+        rndBtn.textContent = randomDuelLabel();
+        rndBtn.addEventListener('click', function () {
+            startDuel({ id: 'random', title: randomDuelLabel() });
+        });
+    }
 })();

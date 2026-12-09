@@ -340,12 +340,17 @@ function renderGrid() {
   list.forEach(game => {
     const card = document.createElement('div');
     card.className = 'game-card';
+    // ⚔️ 1v1 Duel button — hidden entirely for sandbox/multi-minigame hub
+    // titles (DUEL_EXCLUDED_GAMES, mirrored by the backend duel engine).
+    const duelable = !window.duelIsDuelable || window.duelIsDuelable(game.id);
+    const duelLabel = (window.DuelClient && window.DuelClient.duelBtnLabel)
+      ? window.DuelClient.duelBtnLabel() : '⚔️ Duel';
     card.innerHTML = `
       <div class="card-cover">
         <img src="${game.icon}" alt="${escapeHtml(game.title)}" loading="lazy" onerror="this.style.opacity='0.3'">
       </div>
       <button class="card-star" data-game-id="${escapeHtml(game.id)}">☆</button>
-      <button class="card-duel" data-game-id="${escapeHtml(game.id)}" title="1v1 Ranked Duel">⚔️</button>
+      ${duelable ? `<button class="card-duel" data-game-id="${escapeHtml(game.id)}" title="1v1 Ranked Duel">${duelLabel} <span class="card-duel-elo"></span></button>` : ''}
       <div class="card-info">
         <div class="card-title">${escapeHtml(game.title)}</div>
         <div class="card-cat">${escapeHtml(tCategory(game.category, currentLang))}</div>
@@ -355,7 +360,7 @@ function renderGrid() {
     star.addEventListener('click', e => { e.stopPropagation(); toggleFavorite(game.id); });
     // ⚔️ 1v1 Ranked Duel entry — card body tap stays Solo.
     const duelBtn = card.querySelector('.card-duel');
-    duelBtn.addEventListener('click', e => {
+    if (duelBtn) duelBtn.addEventListener('click', e => {
       e.stopPropagation();
       if (window.DuelClient) DuelClient.startDuel(game);
     });
