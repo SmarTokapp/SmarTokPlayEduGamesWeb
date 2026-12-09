@@ -397,7 +397,7 @@
 
     function hideRadar() {
         clearInterval(radarTimer);
-        if (els.radar) els.radar.style.display = 'none';
+        if (els && els.radar) els.radar.style.display = 'none';
     }
 
     function cancelQueue() {
@@ -499,6 +499,7 @@
 
     function hideHud() {
         clearInterval(hudTimer);
+        if (!els) return;
         if (els.hud) els.hud.style.display = 'none';
         var overlay = $(PLAYER_OVERLAY_ID);
         if (overlay) overlay.classList.remove('duel-active');
@@ -909,7 +910,7 @@
     function rematch() { requeueFresh(); }
 
     function closeResultAndExit() {
-        els.result.style.display = 'none';
+        if (els && els.result) els.result.style.display = 'none';
         cleanup({ exitPlayer: true });
     }
 
