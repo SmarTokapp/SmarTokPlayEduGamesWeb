@@ -634,6 +634,12 @@
         }
 
         var mySide = match.role === 'b' ? 'b' : 'a';
+        // ⚔️ A duel match is now active — hide the portal "Back to Hub"
+        // button for the whole match; the player exits via the result
+        // modal's Close button. app.js GAME_STATE_CHANGE handlers check
+        // this flag so game-over telemetry can't resurrect it mid-duel.
+        window.__smartokDuelActive = true;
+        try { if (typeof window.hideBackToGames === 'function') window.hideBackToGames(); } catch (e) { /* ignore */ }
         activeDuel = {
             matchUuid: match.matchUuid,
             gameId: match.gameId || game.id,
@@ -925,6 +931,9 @@
         clearTimeout(resultFallbackTimer);
         clearTimeout(vsTimer);
         if (duelChannel) { try { duelChannel.close(); } catch (e) { /* ignore */ } duelChannel = null; }
+        // Match over (or torn down) — restore the portal back button.
+        window.__smartokDuelActive = false;
+        try { if (typeof window.showBackToGames === 'function') window.showBackToGames(); } catch (e) { /* ignore */ }
         hideRadar();
         hideHud();
         if (els.result) els.result.style.display = 'none';

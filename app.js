@@ -442,6 +442,13 @@ function buildGameUrl(game, bustCache) {
   return url.toString();
 }
 
+// True while a 1v1 duel match is active — duel-client.js sets this flag so
+// game-over / title-screen telemetry can't resurrect the back button
+// mid-match. Players exit duels via the result modal's Close button.
+function duelMatchActive() {
+  return window.__smartokDuelActive === true;
+}
+
 // Back-to-games button visibility — games hide it during active gameplay
 // and restore it on their title screen.
 function hideBackToGames() {
@@ -469,7 +476,7 @@ window.addEventListener('message', (event) => {
   const type = payload.type;
   if (type === 'GAME_STATE_CHANGE') {
     if (payload.inGameplay === true) hideBackToGames();
-    else if (payload.inGameplay === false) showBackToGames();
+    else if (payload.inGameplay === false && !duelMatchActive()) showBackToGames();
   } else if (type === 'ROUND_START' || type === 'GAME_START' || type === 'GAME_BEGIN') {
     // Conservative fallback for games that don't send GAME_STATE_CHANGE.
     hideBackToGames();
@@ -477,7 +484,7 @@ window.addEventListener('message', (event) => {
     type === 'ROUND_END' || type === 'GAME_OVER' || type === 'GAME_END' ||
     type === 'RETURN_TO_TITLE' || type === 'EXIT_TO_TITLE'
   ) {
-    showBackToGames();
+    if (!duelMatchActive()) showBackToGames();
   }
 
   // ⚔️ Duel bridge messages (DUEL_READY / DUEL_PROGRESS / DUEL_RESULT) —
