@@ -139,7 +139,7 @@
             // Live HUD bar — inserted before the iframe inside the player overlay
             '<div id="duel-hud" style="display:none">' +
               '<div class="duel-hud-side duel-hud-me">' +
-                '<img class="duel-hud-avatar" id="duel-hud-my-avatar" alt="">' +
+                '<span class="duel-hud-avatar-slot" id="duel-hud-my-avatar"></span>' +
                 '<div class="duel-hud-meta"><div class="duel-hud-name" id="duel-hud-my-name"></div>' +
                 '<div class="duel-hud-score" id="duel-hud-my-score">0</div></div>' +
               '</div>' +
@@ -151,7 +151,7 @@
               '<div class="duel-hud-side duel-hud-opp">' +
                 '<div class="duel-hud-meta"><div class="duel-hud-name" id="duel-hud-opp-name"></div>' +
                 '<div class="duel-hud-score" id="duel-hud-opp-score">0</div></div>' +
-                '<img class="duel-hud-avatar" id="duel-hud-opp-avatar" alt=""></div>' +
+                '<span class="duel-hud-avatar-slot" id="duel-hud-opp-avatar"></span></div>' +
               '</div>' +
             '</div>' +
             // Match result overlay
@@ -223,6 +223,16 @@
         if (url) return '<img class="' + cls + '" src="' + esc(url) + '" alt="">';
         var name = (user && (user.username || user.name)) || '?';
         return '<div class="' + cls + ' duel-avatar-fallback">' + esc(String(name).slice(0, 1).toUpperCase()) + '</div>';
+    }
+
+    // HUD avatars live inside stable slot elements — innerHTML is swapped
+    // instead of replacing the node, so a second duel / Play Again can never
+    // hit a detached element (the old outerHTML swap left els.*Avatar null
+    // whenever the fallback markup lacked the id, crashing showHud()).
+    function setHudAvatar(id, user) {
+        var slot = $(id);
+        if (slot) slot.innerHTML = avatarHtml(user, 'duel-hud-avatar');
+        return slot;
     }
 
     /* ── Profile pill ── */
@@ -461,17 +471,15 @@
         els.hud.style.display = 'flex';
 
         var myName = (match.you && match.you.username) || me.username || me.name || 'You';
-        els.myName.textContent = myName;
-        els.myAvatar.outerHTML = avatarHtml({ avatar_url: me.avatar_url || me.avatar, username: myName }, 'duel-hud-avatar')
-            .replace('class="duel-hud-avatar"', 'class="duel-hud-avatar" id="duel-hud-my-avatar"');
-        els.myAvatar = $('duel-hud-my-avatar');
+        if (els.myName) els.myName.textContent = myName;
+        els.myAvatar = setHudAvatar('duel-hud-my-avatar',
+            { avatar_url: me.avatar_url || me.avatar, username: myName });
 
         var opp = match.opponent || {};
         var oppName = opp.username || opp.botName || 'Rival';
-        els.oppName.textContent = oppName;
-        els.oppAvatar.outerHTML = avatarHtml({ avatar_url: opp.avatar, username: oppName }, 'duel-hud-avatar')
-            .replace('class="duel-hud-avatar"', 'class="duel-hud-avatar" id="duel-hud-opp-avatar"');
-        els.oppAvatar = $('duel-hud-opp-avatar');
+        if (els.oppName) els.oppName.textContent = oppName;
+        els.oppAvatar = setHudAvatar('duel-hud-opp-avatar',
+            { avatar_url: opp.avatar, username: oppName });
 
         activeDuel.myScore = 0;
         activeDuel.oppScore = 0;
@@ -608,6 +616,14 @@
         activePendingGame = null;
         if (!game) return;
 
+        // Tear down timers left over from a previous match so a stale VS
+        // card, HUD ticker, GO burst or 4s result fallback can never fire
+        // into the new match (the old 0-0 auto-finish loop).
+        clearTimeout(resultFallbackTimer); resultFallbackTimer = null;
+        clearTimeout(vsTimer); vsTimer = null;
+        clearInterval(hudTimer); hudTimer = null;
+        goBurstTimers.forEach(clearTimeout); goBurstTimers = [];
+
         // 'random' quick-match (or any cross-game live pair) resolves server-
         // side to the real gameId — swap in the catalog entry so the duel
         // URL, title and scoring all target the resolved game.
@@ -738,6 +754,9 @@
                 });
             }
         } else if (type === 'DUEL_RESULT') {
+            // Stale-result guard: only the live matchUuid may finish the
+            // match — a leftover DUEL_RESULT from a previous game is ignored.
+            if (!payload.matchUuid || payload.matchUuid !== activeDuel.matchUuid) return;
             if (activeDuel.resultSent) return;
             activeDuel.resultSent = true;
             setWaiting(true);
@@ -900,6 +919,7 @@
         searchSeq++;
         isSearching = false;
         pendingSeq = 0;
+        lastStateEmit = 0;
         goBurstTimers.forEach(clearTimeout);
         goBurstTimers = [];
         clearTimeout(resultFallbackTimer);
