@@ -546,3 +546,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .duel-result-side-name { color: #fff; font-size: 0.82rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .duel-result-side-score { color: #00f3ff; font-size: 1.25rem; font-weight: 900; font-variant-numeric: tabular-nums; }
 .duel-result-side:last-child .duel-result-side-score { color: #ff5c8a; }
+
+/* Duel HUD avatar slots — stable wrappers so innerHTML swaps never detach nodes */
+.duel-hud-avatar-slot{display:inline-flex;flex-shrink:0;line-height:0}
+.duel-hud-avatar.duel-avatar-fallback{display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff}
