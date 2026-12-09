@@ -46,7 +46,14 @@
        NEVER be queued for 1v1 — mirrored by DUEL_EXCLUDED_GAMES in
        SmarTokBackend/services/duelEngine.js. 'random' is the quick-match
        sentinel resolved server-side to one deterministic game. */
-    var DUEL_EXCLUDED_GAMES = { 'pixel-painter': true };
+    var DUEL_EXCLUDED_GAMES = {
+        'pixel-painter': true,
+        'bio-mind': true, 'brain-spark': true, 'chrono-mind': true,
+        'cine-mind': true, 'cosmo-mind': true, 'geo-mind': true,
+        'lexi-mind': true, 'muse-mind': true, 'mythos-mind': true,
+        'nova-mind': true, 'synapse-logic': true, 'tech-mind': true,
+        'word-savior': true
+    };
     window.DUEL_EXCLUDED_GAMES = DUEL_EXCLUDED_GAMES;
     window.duelIsDuelable = function (gameId) { return !DUEL_EXCLUDED_GAMES[String(gameId || '')]; };
     function isDuelable(gameId) { return window.duelIsDuelable(gameId); }
@@ -775,8 +782,11 @@
                     timeline: Array.isArray(payload.timeline) ? payload.timeline : []
                 });
             }
-            // Fallback: if duel_completed is delayed by network latency the
-            // player still sees their score vs. the opponent's latest HUD score.
+            // Show the result card IMMEDIATELY — the player is never frozen
+            // on a dead game-over screen waiting for the opponent's timer.
+            // duel_completed still upgrades this card in place with the
+            // authoritative ±RP + real avatars when it arrives.
+            showFallbackResult();
             clearTimeout(resultFallbackTimer);
             resultFallbackTimer = setTimeout(function () {
                 if (activeDuel && !activeDuel.completed) showFallbackResult();
@@ -938,6 +948,12 @@
         hideRadar();
         hideHud();
         if (els.result) els.result.style.display = 'none';
+        // Leaving mid-match (result not yet completed server-side) tells the
+        // engine to finalize now — a forfeit loss, or a normal completion
+        // when our duel_result was already recorded.
+        if (activeDuel && activeDuel.matchUuid && !activeDuel.completed && socket && socket.connected) {
+            socket.emit('duel_abandon', { matchUuid: activeDuel.matchUuid });
+        }
         activeDuel = null;
         unbindSocketHandlers();
         if (opts.exitPlayer && typeof window.closePlayer === 'function') {
