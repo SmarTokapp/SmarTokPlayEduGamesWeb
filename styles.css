@@ -312,8 +312,16 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   .brand-text { min-width: 0; }
   .brand-name { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .header-right { gap: 6px; min-width: 0; }
-  .duel-random-btn, .duel-hub-btn { padding: 5px 9px; font-size: 12px; flex-shrink: 0; }
+  .duel-random-btn, .duel-hub-btn { padding: 5px 8px; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
   #duel-hub-elo { white-space: nowrap; }
+}
+
+/* Under ~430px the brand text is dropped entirely — only the logo shows
+   beside the hamburger, leaving full width for the two duel pills so
+   "Bronze · 231" can never clip off the right edge. */
+@media (max-width: 430px) {
+  .brand-text { display: none; }
+  .brand { gap: 0; }
 }
 
 /* ═══ Fixed bottom tab bar ═══ */
@@ -418,6 +426,13 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .duel-tug-fill.duel-tug-leading { box-shadow: 0 0 10px rgba(0,243,255,0.6); }
 .duel-tug-line { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.7; }
 .duel-hud-timer { font-size: 0.68rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.duel-hud-sd {
+  font-size: 0.7rem; font-weight: 800; font-variant-numeric: tabular-nums;
+  white-space: nowrap; animation: duel-sd-pulse 1s ease-in-out infinite;
+}
+.duel-hud-sd-chaser { color: #ffd34d; text-shadow: 0 0 10px rgba(255,211,77,0.55); }
+.duel-hud-sd-finisher { color: var(--cyan); text-shadow: 0 0 10px rgba(0,243,255,0.55); }
+@keyframes duel-sd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
 /* Result overlay */
 .duel-result-card { display: flex; flex-direction: column; gap: 8px; align-items: center; }

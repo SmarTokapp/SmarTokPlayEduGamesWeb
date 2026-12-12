@@ -38,6 +38,8 @@
     var vsTimer = null;
     var duelChannel = null;          // BroadcastChannel fallback for DUEL_* frames
     var resultFallbackTimer = null; // 4s local-comparison fallback if duel_completed stalls
+    var sdTimer = null;             // 250ms Sudden Death countdown ticker
+    var sdWatchdog = null;          // re-emits duel_result if duel_completed is missed past endsAt
     var bridgeBound = false;        // window 'message' listener is bound once
     var els = {};
 
@@ -154,6 +156,7 @@
                 '<div class="duel-tug"><div class="duel-tug-fill" id="duel-tug-fill"></div>' +
                 '<div class="duel-tug-line"></div></div>' +
                 '<div class="duel-hud-timer" id="duel-hud-timer">0:00</div>' +
+                '<div class="duel-hud-sd" id="duel-hud-sd" style="display:none"></div>' +
               '</div>' +
               '<div class="duel-hud-side duel-hud-opp">' +
                 '<div class="duel-hud-meta"><div class="duel-hud-name" id="duel-hud-opp-name"></div>' +
@@ -205,7 +208,7 @@
             hud: $('duel-hud'), myAvatar: $('duel-hud-my-avatar'), myName: $('duel-hud-my-name'),
             myScore: $('duel-hud-my-score'), oppName: $('duel-hud-opp-name'),
             oppScore: $('duel-hud-opp-score'), oppAvatar: $('duel-hud-opp-avatar'),
-            tugFill: $('duel-tug-fill'), hudTimer: $('duel-hud-timer'),
+            tugFill: $('duel-tug-fill'), hudTimer: $('duel-hud-timer'), sd: $('duel-hud-sd'),
             result: $('duel-result'), outcome: $('duel-result-outcome'),
             rMe: $('duel-result-me'), rOpp: $('duel-result-opp'),
             rElo: $('duel-result-elo'), rStreak: $('duel-result-streak'),
@@ -348,6 +351,7 @@
         socket.on('duel_start', onDuelStart);
         socket.on('duel_state', onOpponentState);
         socket.on('duel_waiting_opponent', function () { setWaiting(true); });
+        socket.on('duel_sudden_death', onSuddenDeath);
         socket.on('duel_completed', onCompleted);
         socket.on('duel_forfeit', onForfeit);
         socket.on('duel_abandoned', onAbandoned);
@@ -376,7 +380,7 @@
     function unbindSocketHandlers() {
         if (!socket) return;
         ['duel_queue_status', 'duel_matched', 'duel_start', 'duel_state', 'duel_waiting_opponent',
-         'duel_completed', 'duel_forfeit', 'duel_abandoned', 'duel_rematch_request',
+         'duel_sudden_death', 'duel_completed', 'duel_forfeit', 'duel_abandoned', 'duel_rematch_request',
          'duel_error'].forEach(function (ev) { socket.off(ev); });
         socketHandlersBound = false;
     }
@@ -507,6 +511,7 @@
 
     function hideHud() {
         clearInterval(hudTimer);
+        clearSuddenDeath();
         if (!els) return;
         if (els.hud) els.hud.style.display = 'none';
         var overlay = $(PLAYER_OVERLAY_ID);
@@ -526,6 +531,60 @@
     function setWaiting(waiting) {
         if (!els.hudTimer) return;
         els.hudTimer.textContent = waiting ? 'waiting…' : fmtTime(activeDuel ? Date.now() - activeDuel.startedAt : 0);
+    }
+
+    /* ── Sudden Death / chase window ──
+       Server arms a strict 15s window when the first finisher's score leads
+       the opponent's replayed pace (duelEngine.armSuddenDeath). duel_completed
+       is guaranteed at endsAt, but this client must (a) show the countdown so
+       the "Finalizing…" card doesn't look frozen, and (b) recover if the
+       completion emit is ever swallowed — there is no status REST endpoint,
+       so the fallback is re-emitting our stored duel_result, which resolves
+       the chase instantly server-side. */
+    function suddenDeathLabel(isChaser, target, seconds) {
+        return isChaser
+            ? '⚡ Chase! Beat ' + target + ' — ' + seconds + 's'
+            : '⏳ Sudden Death — ' + seconds + 's to catch up';
+    }
+
+    function onSuddenDeath(d) {
+        if (!activeDuel || !d || d.matchUuid !== activeDuel.matchUuid || !els.sd) return;
+        var endsAt = Math.max(0, Math.round(Number(d.endsAt) || 0));
+        if (!endsAt || endsAt <= Date.now() - 500) return; // already expired — server resolves on its own
+        activeDuel.suddenDeath = {
+            targetScore: Math.max(0, Math.round(Number(d.targetScore) || 0)),
+            endsAt: endsAt,
+            chaserSide: d.chaserSide === 'b' ? 'b' : 'a',
+        };
+        els.sd.style.display = 'block';
+        var render = function () {
+            var sd = activeDuel && activeDuel.suddenDeath;
+            if (!sd || !els.sd) { clearSuddenDeath(); return; }
+            var secs = Math.max(0, Math.ceil((sd.endsAt - Date.now()) / 1000));
+            var isChaser = activeDuel.role === sd.chaserSide;
+            els.sd.textContent = suddenDeathLabel(isChaser, sd.targetScore, secs);
+            els.sd.className = 'duel-hud-sd ' + (isChaser ? 'duel-hud-sd-chaser' : 'duel-hud-sd-finisher');
+        };
+        clearInterval(sdTimer);
+        render();
+        sdTimer = setInterval(render, 250);
+        // Watchdog: duel_completed should land at ~endsAt. If it hasn't by
+        // endsAt+2.5s the socket event was likely missed — nudge the server
+        // once with our stored result so finalizeDuel resolves immediately.
+        clearTimeout(sdWatchdog);
+        sdWatchdog = setTimeout(function () {
+            if (activeDuel && activeDuel.suddenDeath && !activeDuel.completed &&
+                activeDuel.resultPayload && socket && socket.connected) {
+                socket.emit('duel_result', activeDuel.resultPayload);
+            }
+        }, Math.max(0, endsAt - Date.now()) + 2500);
+    }
+
+    function clearSuddenDeath() {
+        clearInterval(sdTimer); sdTimer = null;
+        clearTimeout(sdWatchdog); sdWatchdog = null;
+        if (activeDuel) activeDuel.suddenDeath = null;
+        if (els && els.sd) { els.sd.style.display = 'none'; els.sd.textContent = ''; }
     }
 
     /* ── Game URL with duel params ── */
@@ -631,6 +690,7 @@
         clearTimeout(resultFallbackTimer); resultFallbackTimer = null;
         clearTimeout(vsTimer); vsTimer = null;
         clearInterval(hudTimer); hudTimer = null;
+        clearSuddenDeath();
         goBurstTimers.forEach(clearTimeout); goBurstTimers = [];
 
         // 'random' quick-match (or any cross-game live pair) resolves server-
@@ -775,13 +835,15 @@
             if (activeDuel.resultSent) return;
             activeDuel.resultSent = true;
             setWaiting(true);
+            var resultPayload = {
+                matchUuid: activeDuel.matchUuid,
+                score: Math.max(0, Math.round(Number(payload.score) || activeDuel.myScore || 0)),
+                durationMs: payload.durationMs || (activeDuel.startedAt ? Date.now() - activeDuel.startedAt : 0),
+                timeline: Array.isArray(payload.timeline) ? payload.timeline : []
+            };
+            activeDuel.resultPayload = resultPayload; // re-emitted by the SD watchdog if duel_completed is missed
             if (socket && socket.connected) {
-                socket.emit('duel_result', {
-                    matchUuid: activeDuel.matchUuid,
-                    score: Math.max(0, Math.round(Number(payload.score) || activeDuel.myScore || 0)),
-                    durationMs: payload.durationMs || (activeDuel.startedAt ? Date.now() - activeDuel.startedAt : 0),
-                    timeline: Array.isArray(payload.timeline) ? payload.timeline : []
-                });
+                socket.emit('duel_result', resultPayload);
             }
             // Show the result card IMMEDIATELY — the player is never frozen
             // on a dead game-over screen waiting for the opponent's timer.
@@ -860,6 +922,7 @@
         // No early return on `completed`: a fallback "Finalizing…" card must
         // be upgraded IN PLACE to the authoritative ±RP + real avatars.
         clearTimeout(resultFallbackTimer);
+        clearSuddenDeath();
         var mySideLetter = activeDuel.role; // 'a' | 'b'
         var myScore = mySideLetter === 'a' ? (d.scores ? d.scores.a : 0) : (d.scores ? d.scores.b : 0);
         var oppScore = mySideLetter === 'a' ? (d.scores ? d.scores.b : 0) : (d.scores ? d.scores.a : 0);
