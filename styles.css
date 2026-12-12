@@ -13,7 +13,7 @@
   --muted: #888;
 }
 
-html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; min-height: 100%; }
+html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; min-height: 100%; max-width: 100%; overflow-x: hidden; }
 body { display: flex; flex-direction: column; min-height: 100vh; }
 
 /* ═══ Header ═══ */
@@ -304,6 +304,16 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   .brand-sub { display: none; }
   .player-btn span { display: none; }
   .player-title { font-size: 0.8rem; }
+  /* Lock the header inside 100vw — tighter gaps/padding plus shrinkable
+     brand text so "Bronze · 231" never pushes the page sideways. */
+  .topbar { gap: 8px; padding: 8px 10px; }
+  .brand { gap: 8px; min-width: 0; }
+  .brand-logo { width: 30px; height: 30px; }
+  .brand-text { min-width: 0; }
+  .brand-name { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-right { gap: 6px; min-width: 0; }
+  .duel-random-btn, .duel-hub-btn { padding: 5px 9px; font-size: 12px; flex-shrink: 0; }
+  #duel-hub-elo { white-space: nowrap; }
 }
 
 /* ═══ Fixed bottom tab bar ═══ */

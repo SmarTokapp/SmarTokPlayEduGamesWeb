@@ -244,12 +244,13 @@
 
     /* ── Profile pill ── */
     function refreshProfilePill() {
+        // Game cards show ONLY the "Duel"/"Duelo" label — rankPoints lives
+        // exclusively in the navbar pill (#duel-hub-elo) and the Arena modal.
         document.querySelectorAll('.card-duel').forEach(function (btn) {
+            btn.innerHTML = duelBtnLabel();
             if (profile) {
-                btn.innerHTML = duelBtnLabel() + ' <span class="card-duel-elo">' + (profile.rankPoints != null ? profile.rankPoints : 0) + '</span>';
                 btn.title = profile.tier + ' · ' + (profile.rankPoints != null ? profile.rankPoints : 0) + ' RP · ' + (profile.winStreak || 0) + ' win streak';
             } else {
-                btn.innerHTML = duelBtnLabel();
                 btn.title = '1v1 Ranked Duel';
             }
         });

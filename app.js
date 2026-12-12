@@ -350,7 +350,7 @@ function renderGrid() {
         <img src="${game.icon}" alt="${escapeHtml(game.title)}" loading="lazy" onerror="this.style.opacity='0.3'">
       </div>
       <button class="card-star" data-game-id="${escapeHtml(game.id)}">☆</button>
-      ${duelable ? `<button class="card-duel" data-game-id="${escapeHtml(game.id)}" title="1v1 Ranked Duel">${duelLabel} <span class="card-duel-elo"></span></button>` : ''}
+      ${duelable ? `<button class="card-duel" data-game-id="${escapeHtml(game.id)}" title="1v1 Ranked Duel">${duelLabel}</button>` : ''}
       <div class="card-info">
         <div class="card-title">${escapeHtml(game.title)}</div>
         <div class="card-cat">${escapeHtml(tCategory(game.category, currentLang))}</div>
@@ -521,6 +521,11 @@ function closePlayer() {
     if (document.body && document.body.style) document.body.style.removeProperty(prop);
     if (document.documentElement && document.documentElement.style) document.documentElement.style.removeProperty(prop);
   });
+  // Horizontal pan must stay locked after closing a game/duel — the
+  // stylesheet's overflow-x:hidden only applies when no inline override
+  // exists, so re-assert it explicitly on both elements.
+  document.documentElement.style.overflowX = 'hidden';
+  document.body.style.overflowX = 'hidden';
   activeGame = null;
   showBackToGames(); // reset for the next game open
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
