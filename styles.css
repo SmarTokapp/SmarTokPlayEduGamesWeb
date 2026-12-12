@@ -535,6 +535,69 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .card-duel:hover { background: linear-gradient(135deg, #00f3ff, #00b4ff); box-shadow: 0 0 16px rgba(0,243,255,0.55); }
 .card-duel-elo { font-size: 0.62rem; font-weight: 800; color: #04121a; opacity: 0.85; }
 
+/* ⚔️+ Challenge-a-Friend pill — sits directly under the ⚔️ Duel pill. */
+.card-challenge {
+  position: absolute; top: 40px; inset-inline-start: 6px; z-index: 2;
+  min-width: 30px; height: 24px; padding: 0 8px; border-radius: 999px;
+  background: rgba(255,209,102,0.16); border: 1px solid rgba(255,209,102,0.55);
+  color: var(--gold); font-size: 0.68rem; font-weight: 800; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  white-space: nowrap;
+}
+.card-challenge:hover { background: rgba(255,209,102,0.3); box-shadow: 0 0 10px rgba(255,209,102,0.35); }
+
+/* Pending-challenge bubble on the header 🏆 Arena button + tab badge. */
+.hub-ch-badge {
+  position: absolute; top: -4px; inset-inline-end: -4px;
+  min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px;
+  background: var(--pink); color: #fff; font-size: 0.58rem; font-weight: 900;
+  display: none; align-items: center; justify-content: center;
+  box-shadow: 0 0 6px rgba(255,46,99,0.7);
+}
+.duel-hub-btn { position: relative; }
+.duel-tab-badge {
+  display: none; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+  background: var(--pink); color: #fff; font-size: 0.62rem; font-weight: 900;
+}
+
+/* ⚔️ Challenges tab rows + Challenge-a-Friend modal */
+.duel-ch-row { align-items: flex-start; }
+.duel-ch-main { flex: 1; min-width: 0; }
+.duel-ch-line { color: #ddd; font-size: 0.78rem; font-weight: 600; }
+.duel-ch-line b { color: var(--cyan); }
+.duel-ch-sub { color: #777; font-size: 0.68rem; margin-top: 2px; text-transform: capitalize; }
+.duel-ch-actions { display: flex; flex-direction: column; gap: 5px; align-items: stretch; flex-shrink: 0; }
+.duel-ch-act { padding: 5px 10px; font-size: 0.72rem; }
+.duel-ch-wait { color: #777; font-size: 0.66rem; font-weight: 700; max-width: 110px; text-align: right; }
+.duel-challenge-card { max-width: 420px; width: calc(100% - 24px); }
+.duel-challenge-title { color: #fff; font-size: 0.95rem; font-weight: 800; }
+.duel-ch-searchrow { display: flex; gap: 8px; margin-top: 10px; }
+.duel-ch-input {
+  flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px;
+  background: #14141a; border: 1px solid #2a2a33; color: #fff;
+  font-size: 0.85rem; outline: none;
+}
+.duel-ch-input:focus { border-color: rgba(0,243,255,0.5); }
+.duel-ch-results { margin-top: 10px; max-height: 260px; overflow-y: auto; }
+.duel-ch-user {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 6px; border-radius: 10px;
+}
+.duel-ch-user:hover { background: rgba(255,255,255,0.04); }
+.duel-ch-user-name { flex: 1; min-width: 0; color: #ddd; font-size: 0.82rem; font-weight: 700;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel-ch-send { padding: 5px 12px; font-size: 0.78rem; flex-shrink: 0; }
+.duel-ch-sent { margin-top: 12px; text-align: center; }
+.duel-ch-sent-title { color: #2ee66b; font-weight: 800; font-size: 0.9rem; }
+.duel-ch-link {
+  margin: 8px 0; padding: 8px 10px; border-radius: 8px;
+  background: #14141a; border: 1px dashed rgba(0,243,255,0.35);
+  color: var(--cyan); font-size: 0.72rem; word-break: break-all;
+}
+.duel-ch-incoming-text { color: #ccc; font-size: 0.85rem; text-align: center; margin-top: 12px; }
+.duel-ch-incoming-btns { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
+.duel-ch-incoming-btns .duel-btn { min-width: 110px; }
+
 /* 🎲 Random Duel quick-match button in the header. */
 .duel-random-btn {
   background: linear-gradient(135deg, rgba(255,209,102,0.18), rgba(255,140,0,0.12));

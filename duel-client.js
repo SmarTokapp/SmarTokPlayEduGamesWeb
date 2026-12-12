@@ -195,9 +195,37 @@
                 '<div class="duel-arena-tabs">' +
                   '<button class="duel-tab active" data-tab="lb">Leaderboard</button>' +
                   '<button class="duel-tab" data-tab="history">Match History</button>' +
+                  '<button class="duel-tab" data-tab="challenges">⚔️ Challenges' +
+                    '<span class="duel-tab-badge" id="duel-tab-ch-badge" style="display:none"></span></button>' +
                 '</div>' +
                 '<div id="duel-arena-list" class="duel-arena-list"></div>' +
                 '<button class="duel-btn duel-btn-ghost" id="duel-arena-close">Close</button>' +
+              '</div>' +
+            '</div>' +
+            // ⚔️ Challenge a Friend — username search → POST /api/duels/challenge
+            // → copyable ?challenge=<id> link. Also hosts the incoming-challenge
+            // accept/decline prompt opened by the deep-link handler.
+            '<div id="duel-challenge-modal" class="duel-overlay" style="display:none">' +
+              '<div class="duel-card duel-challenge-card">' +
+                '<div class="duel-arena-head">' +
+                  '<div class="duel-challenge-title" id="duel-ch-title">⚔️ Challenge a Friend</div>' +
+                  '<button class="duel-btn duel-btn-ghost" id="duel-ch-close">✕</button>' +
+                '</div>' +
+                '<div id="duel-ch-searchwrap">' +
+                  '<div class="duel-ch-searchrow">' +
+                    '<input id="duel-ch-input" class="duel-ch-input" type="text" placeholder="Friend\'s username…" autocomplete="off" maxlength="40">' +
+                    '<button class="duel-btn duel-btn-primary" id="duel-ch-search">Search</button>' +
+                  '</div>' +
+                  '<div id="duel-ch-results" class="duel-ch-results"></div>' +
+                '</div>' +
+                '<div id="duel-ch-incoming" style="display:none">' +
+                  '<div class="duel-ch-incoming-text" id="duel-ch-incoming-text"></div>' +
+                  '<div class="duel-ch-incoming-btns">' +
+                    '<button class="duel-btn duel-btn-primary" id="duel-ch-accept">Accept</button>' +
+                    '<button class="duel-btn duel-btn-ghost" id="duel-ch-decline">Decline</button>' +
+                  '</div>' +
+                '</div>' +
+                '<div id="duel-ch-sent" class="duel-ch-sent" style="display:none"></div>' +
               '</div>' +
             '</div>';
         document.body.appendChild(root);
@@ -215,6 +243,13 @@
             arena: $('duel-arena'), arenaTier: $('duel-arena-tier'), arenaElo: $('duel-arena-elo'),
             arenaRecord: $('duel-arena-record'), arenaStreak: $('duel-arena-streak'),
             arenaList: $('duel-arena-list'),
+            chModal: $('duel-challenge-modal'), chTitle: $('duel-ch-title'),
+            chSearchWrap: $('duel-ch-searchwrap'), chInput: $('duel-ch-input'),
+            chSearch: $('duel-ch-search'), chResults: $('duel-ch-results'),
+            chIncoming: $('duel-ch-incoming'), chIncomingText: $('duel-ch-incoming-text'),
+            chAccept: $('duel-ch-accept'), chDecline: $('duel-ch-decline'),
+            chSent: $('duel-ch-sent'), chClose: $('duel-ch-close'),
+            tabChBadge: $('duel-tab-ch-badge'),
         };
         $('duel-radar-cancel').addEventListener('click', cancelQueue);
         $('duel-result-again').addEventListener('click', rematch);
@@ -222,6 +257,28 @@
         $('duel-result-close').addEventListener('click', closeResultAndExit);
         $('duel-arena-close').addEventListener('click', closeArena);
         $('duel-arena-share').addEventListener('click', doShare);
+        // ⚔️ Challenge a Friend modal wiring.
+        els.chClose.addEventListener('click', closeChallengeModal);
+        els.chModal.addEventListener('click', function (ev) { if (ev.target === els.chModal) closeChallengeModal(); });
+        els.chSearch.addEventListener('click', searchChallengeUsers);
+        els.chInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') searchChallengeUsers(); });
+        els.chAccept.addEventListener('click', function () { respondToIncoming(true); });
+        els.chDecline.addEventListener('click', function () { respondToIncoming(false); });
+        // Delegated clicks inside the arena list (Accept/Decline/Start buttons).
+        els.arenaList.addEventListener('click', function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest('[data-ch-action]') : null;
+            if (!btn) return;
+            var id = parseInt(btn.getAttribute('data-ch-id'), 10);
+            var action = btn.getAttribute('data-ch-action');
+            if (!Number.isInteger(id)) return;
+            if (action === 'accept' || action === 'decline') respondChallenge(id, action);
+            else if (action === 'start') startAcceptedChallenge(id);
+        });
+        // Delegated ⚔️ send buttons inside challenge-user search results.
+        els.chResults.addEventListener('click', function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest('.duel-ch-send') : null;
+            if (btn) sendChallengeTo(btn.getAttribute('data-uid'));
+        });
         els.arena.querySelectorAll('.duel-tab').forEach(function (tab) {
             tab.addEventListener('click', function () { switchArenaTab(tab.getAttribute('data-tab')); });
         });
@@ -277,6 +334,10 @@
                 profile = data.profile;
                 refreshProfilePill();
                 refreshHubPill();
+                // A ?challenge=<id> deep link may have been parked while the
+                // user was logged out — retry now that a session exists.
+                maybeHandlePendingChallenge();
+                refreshChallengeBadge();
             }
         } catch (e) { /* offline — duel still works with defaults */ }
     }
@@ -353,6 +414,14 @@
         socket.on('duel_waiting_opponent', function () { setWaiting(true); });
         socket.on('duel_sudden_death', onSuddenDeath);
         socket.on('duel_completed', onCompleted);
+        // ⚔️ Direct-challenge lifecycle nudges — refresh the inbox badge and
+        // invalidate the cached Challenges tab so it never shows stale rows.
+        ['duel_challenge_received', 'duel_challenge_accepted', 'duel_challenge_declined'].forEach(function (ev) {
+            socket.on(ev, function () {
+                arenaData.challenges = null;
+                refreshChallengeBadge();
+            });
+        });
         socket.on('duel_forfeit', onForfeit);
         socket.on('duel_abandoned', onAbandoned);
         socket.on('duel_rematch_request', onRematchRequest);
@@ -381,6 +450,7 @@
         if (!socket) return;
         ['duel_queue_status', 'duel_matched', 'duel_start', 'duel_state', 'duel_waiting_opponent',
          'duel_sudden_death', 'duel_completed', 'duel_forfeit', 'duel_abandoned', 'duel_rematch_request',
+         'duel_challenge_received', 'duel_challenge_accepted', 'duel_challenge_declined',
          'duel_error'].forEach(function (ev) { socket.off(ev); });
         socketHandlersBound = false;
     }
@@ -671,9 +741,13 @@
 
     /* ── Socket event handlers ── */
     function onMatched(match) {
+        // ⚔️ Direct challenges (opponentType 'challenge') arrive WITHOUT an
+        // active queue search — accepting a challenge emits duel_matched to
+        // both sockets. They win over any in-progress random search.
+        var isChallengeMatch = match && match.opponentType === 'challenge';
         // Stale-match guard: the user cancelled (or started a newer search)
         // while the server was still matching — never launch that game.
-        if (!isSearching || pendingSeq !== searchSeq) {
+        if (!isChallengeMatch && (!isSearching || pendingSeq !== searchSeq)) {
             if (socket && socket.connected) socket.emit('duel_queue_leave');
             return;
         }
@@ -682,6 +756,25 @@
         queuedGameId = null;
         var game = activePendingGame;
         activePendingGame = null;
+        if (isChallengeMatch) {
+            // Resolve the real catalog entry from the server-locked gameId —
+            // the challenger may have picked a different game than whatever
+            // card/page the recipient happens to be on.
+            game = findCatalogGame(match.gameId) || game;
+            if (!game) return; // unknown game id — nothing to launch
+            // Open the player chrome if the user is still on the catalog —
+            // a challenge match always hijacks the screen like a queue match.
+            var po = $(PLAYER_OVERLAY_ID);
+            var poHidden = !po || po.style.display === 'none' ||
+                (po.style.display === '' && window.getComputedStyle && getComputedStyle(po).display === 'none');
+            if (poHidden) {
+                openPlayerChromeOnly(game);
+            } else {
+                try { activeGame = game; } catch (e) { /* binding unavailable */ }
+                var pt = document.getElementById('player-title');
+                if (pt) pt.textContent = game.title;
+            }
+        }
         if (!game) return;
 
         // Tear down timers left over from a previous match so a stale VS
@@ -1044,7 +1137,12 @@
 
     /* ── ⚔️ 1v1 Ranked Arena (leaderboard + match history) ── */
     var arenaTab = 'lb';
-    var arenaData = { lb: null, history: null };
+    var arenaData = { lb: null, history: null, challenges: null };
+    // ⚔️ Direct-challenge state — badge count, deep-link id waiting for auth,
+    // and the challenge currently shown in the modal's incoming view.
+    var pendingChallengeId = null;
+    var incomingChallenge = null;
+    var challengeGame = null; // catalog game the "Challenge a Friend" modal targets
 
     // 📤 Share rank — native share sheet on mobile, clipboard + toast on desktop.
     function shareText() {
@@ -1125,6 +1223,7 @@
         els.arena.style.display = 'flex';
         renderArenaStats();
         loadArenaTab(arenaTab, true);
+        refreshChallengeBadge(); // keeps the tab + hub badges fresh on open
     }
     function closeArena() { if (els.arena) els.arena.style.display = 'none'; }
 
@@ -1155,21 +1254,26 @@
         var cached = arenaData[tab];
         if (cached && !force) { renderArenaList(tab, cached); return; }
         els.arenaList.innerHTML = '<div class="duel-arena-loading">Loading…</div>';
-        var path = tab === 'lb' ? '/api/duels/leaderboard' : '/api/duels/history';
+        var path = tab === 'lb' ? '/api/duels/leaderboard'
+            : tab === 'challenges' ? '/api/duels/challenges'
+            : '/api/duels/history';
         authedGet(path).then(function (data) {
             if (!data || !data.success) {
                 els.arenaList.innerHTML = '<div class="duel-arena-loading">' +
                     esc((data && data.message) || 'Failed to load') + '</div>';
                 return;
             }
-            arenaData[tab] = tab === 'lb' ? (data.leaderboard || []) : (data.history || []);
+            arenaData[tab] = tab === 'lb' ? (data.leaderboard || [])
+                : tab === 'challenges' ? (data.challenges || [])
+                : (data.history || []);
             renderArenaList(tab, arenaData[tab]);
         });
     }
 
     function renderArenaList(tab, rows) {
         if (!rows || !rows.length) {
-            els.arenaList.innerHTML = '<div class="duel-arena-loading">No data yet — play a duel!</div>';
+            els.arenaList.innerHTML = '<div class="duel-arena-loading">' +
+                (tab === 'challenges' ? 'No pending challenges' : 'No data yet — play a duel!') + '</div>';
             return;
         }
         var me = getUser() || {};
@@ -1186,6 +1290,36 @@
                     '<span class="duel-lb-elo">' + (r.rankPoints != null ? r.rankPoints : 0) + '</span>' +
                     '<span class="duel-lb-wl">' + (r.wins || 0) + 'W/' + (r.losses || 0) + 'L</span>' +
                     '</div>';
+            });
+        } else if (tab === 'challenges') {
+            rows.forEach(function (c) {
+                var mine = iAmChallenger(c);
+                var other = otherUser(c);
+                var otherName = (other && (other.username || other.name)) || 'Player';
+                var gameTitle = challengeGameTitle(c.gameId);
+                var status = c.status === 'accepted' ? 'accepted'
+                    : (c.status === 'pending' ? 'pending' : String(c.status || ''));
+                var actions = '';
+                if (!mine && status === 'pending') {
+                    actions = '<button class="duel-btn duel-btn-primary duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="accept">Accept</button>' +
+                        '<button class="duel-btn duel-btn-ghost duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="decline">Decline</button>';
+                } else if (mine && status === 'accepted' && !c.matchUuid) {
+                    actions = '<button class="duel-btn duel-btn-primary duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="start">▶ Start Duel</button>';
+                } else if (mine && status === 'accepted') {
+                    actions = '<span class="duel-ch-wait">Starting…</span>';
+                } else if (!mine && status === 'accepted') {
+                    actions = '<span class="duel-ch-wait">Accepted — starting…</span>';
+                } else if (mine && status === 'pending') {
+                    actions = '<span class="duel-ch-wait">Waiting for ' + esc(otherName) + '…</span>';
+                }
+                html += '<div class="duel-hist-row duel-ch-row">' +
+                    avatarHtml({ avatar_url: other && other.avatar, username: otherName }, 'duel-lb-avatar') +
+                    '<div class="duel-ch-main">' +
+                    '<div class="duel-ch-line">' +
+                    (mine ? 'You challenged ' : esc(otherName) + ' challenged you') +
+                    ' <b>' + esc(gameTitle) + '</b></div>' +
+                    '<div class="duel-ch-sub">' + esc(status) + '</div>' +
+                    '</div><div class="duel-ch-actions">' + actions + '</div></div>';
             });
         } else {
             rows.forEach(function (r) {
@@ -1207,6 +1341,268 @@
         els.arenaList.innerHTML = html;
     }
 
+    /* ── ⚔️ Direct 1v1 Challenges ──
+       Mirrors SmarTokApp/services/socket.ts + DuelArenaModal.tsx:
+       GET /api/duels/challenges → incoming/outgoing rows; respond accept may
+       start the match immediately (server emits duel_matched to both
+       sockets); challenger launches accepted matches via /challenges/:id/start. */
+    function authedPost(path, body) {
+        var headers = authHeaders();
+        if (!headers) return Promise.resolve(null);
+        headers['Content-Type'] = 'application/json';
+        return fetch(API_BASE + path, {
+            method: 'POST', headers: headers, body: JSON.stringify(body || {})
+        }).then(function (r) { return r.json().catch(function () { return null; }); })
+          .catch(function () { return null; });
+    }
+
+    function iAmChallenger(ch) {
+        var me = getUser() || {};
+        var myId = me.id != null ? String(me.id) : (profile && profile.userId != null ? String(profile.userId) : null);
+        return myId != null && ch && ch.challenger && String(ch.challenger.userId) === myId;
+    }
+    // NOTE: backend `direction` is inverted (challenger → 'incoming') —
+    // always derive the caller's role from challenger.userId instead.
+    function otherUser(ch) {
+        return iAmChallenger(ch) ? (ch.opponent || {}) : (ch.challenger || {});
+    }
+    function challengeGameTitle(gameId) {
+        var g = findCatalogGame(gameId);
+        return g && g.title ? g.title : humanizeGameId(gameId);
+    }
+    function humanizeGameId(id) {
+        return String(id || '').replace(/[-_]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    }
+
+    function fetchChallenges() {
+        return authedGet('/api/duels/challenges').then(function (data) {
+            return data && data.success && Array.isArray(data.challenges) ? data.challenges : [];
+        });
+    }
+
+    // Actionable = incoming pending (Accept/Decline) + outgoing accepted
+    // waiting on my Start — identical rule to SmartGamesScreen.
+    function refreshChallengeBadge() {
+        if (!getToken()) { setChallengeBadge(0); return Promise.resolve(0); }
+        return fetchChallenges().then(function (list) {
+            var actionable = list.filter(function (c) {
+                var mine = iAmChallenger(c);
+                return (!mine && c.status === 'pending') ||
+                       (mine && c.status === 'accepted' && !c.matchUuid);
+            }).length;
+            setChallengeBadge(actionable);
+            return actionable;
+        }).catch(function () { return 0; });
+    }
+    function setChallengeBadge(n) {
+        // Tab badge inside the Arena modal.
+        if (els && els.tabChBadge) {
+            els.tabChBadge.textContent = n > 9 ? '9+' : String(n);
+            els.tabChBadge.style.display = n > 0 ? 'inline-block' : 'none';
+        }
+        // Bubble on the header 🏆 Arena button.
+        var hub = $('duel-hub-btn');
+        if (hub) {
+            var b = $('duel-hub-ch-badge');
+            if (!b) {
+                b = document.createElement('span');
+                b.id = 'duel-hub-ch-badge';
+                b.className = 'hub-ch-badge';
+                hub.appendChild(b);
+            }
+            b.textContent = n > 9 ? '9+' : String(n);
+            b.style.display = n > 0 ? 'inline-flex' : 'none';
+        }
+    }
+
+    function respondChallenge(id, action) {
+        // Accept must land while our socket is live — duel_matched fires
+        // immediately server-side when both players are online.
+        var run = function () {
+            authedPost('/api/duels/challenges/' + id + '/respond', { action: action }).then(function (res) {
+                if (!res || !res.success) {
+                    toast((res && res.message) || 'Could not update the challenge');
+                } else if (action === 'accept' && res.started) {
+                    toast('Match starting…');
+                }
+                arenaData.challenges = null;
+                refreshChallengeBadge();
+                if (arenaTab === 'challenges') loadArenaTab('challenges', true);
+            });
+        };
+        if (action === 'accept') {
+            ensureSocket().then(run).catch(run);
+        } else {
+            run();
+        }
+    }
+
+    function startAcceptedChallenge(id) {
+        authedPost('/api/duels/challenges/' + id + '/start', {}).then(function (res) {
+            if (!res || !res.success) {
+                toast((res && res.message) || 'Match could not start — opponent may be offline');
+            } else {
+                toast('Match starting…');
+            }
+            arenaData.challenges = null;
+            refreshChallengeBadge();
+            if (arenaTab === 'challenges') loadArenaTab('challenges', true);
+        });
+    }
+
+    /* ── Challenge a Friend modal ── */
+    function openChallengeModal(game) {
+        if (!getToken() || !getUser()) {
+            toast('Sign in to challenge a friend');
+            if (typeof window.openAuthModal === 'function') window.openAuthModal();
+            return;
+        }
+        ensureDom();
+        challengeGame = game || null;
+        incomingChallenge = null;
+        if (els.chTitle) els.chTitle.textContent = '⚔️ Challenge a Friend' +
+            (game && game.title ? ' — ' + game.title : '');
+        els.chSearchWrap.style.display = '';
+        els.chIncoming.style.display = 'none';
+        els.chSent.style.display = 'none';
+        els.chResults.innerHTML = '';
+        els.chInput.value = '';
+        els.chModal.style.display = 'flex';
+    }
+    function closeChallengeModal() {
+        if (els && els.chModal) els.chModal.style.display = 'none';
+        incomingChallenge = null;
+    }
+
+    function searchChallengeUsers() {
+        var q = (els.chInput.value || '').trim();
+        if (q.length < 2) { toast('Type at least 2 characters'); return; }
+        els.chResults.innerHTML = '<div class="duel-arena-loading">Searching…</div>';
+        var headers = authHeaders();
+        fetch(API_BASE + '/api/users/search?q=' + encodeURIComponent(q), { headers: headers })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                var users = data && data.success && Array.isArray(data.users) ? data.users : [];
+                var me = getUser() || {};
+                users = users.filter(function (u) { return String(u.id) !== String(me.id); });
+                if (!users.length) {
+                    els.chResults.innerHTML = '<div class="duel-arena-loading">No players found</div>';
+                    return;
+                }
+                var html = '';
+                users.forEach(function (u) {
+                    html += '<div class="duel-ch-user" data-uid="' + esc(u.id) + '">' +
+                        avatarHtml({ avatar_url: u.avatar_url, username: u.username || u.name }, 'duel-lb-avatar') +
+                        '<span class="duel-ch-user-name">' + esc(u.username || u.name || 'Player') + '</span>' +
+                        '<button class="duel-btn duel-btn-primary duel-ch-send" data-uid="' + esc(u.id) + '">⚔️</button>' +
+                        '</div>';
+                });
+                els.chResults.innerHTML = html;
+            })
+            .catch(function () {
+                els.chResults.innerHTML = '<div class="duel-arena-loading">Search failed</div>';
+            });
+    }
+
+    // Delegated send — ⚔️ button inside a search-result row.
+    // (Bound once in ensureDom via chResults listener below.)
+    function sendChallengeTo(opponentId) {
+        var gameId = (challengeGame && challengeGame.id) ? challengeGame.id : 'random';
+        authedPost('/api/duels/challenge', { opponentId: parseInt(opponentId, 10), gameId: gameId })
+            .then(function (res) {
+                if (!res || !res.success || !res.challenge) {
+                    toast((res && res.message) || 'Could not send challenge');
+                    return;
+                }
+                var link = 'https://edugames.smartok.app/?challenge=' + res.challenge.id;
+                els.chSent.innerHTML =
+                    '<div class="duel-ch-sent-title">✅ Challenge sent!</div>' +
+                    '<div class="duel-ch-link">' + esc(link) + '</div>' +
+                    '<button class="duel-btn duel-btn-ghost" id="duel-ch-copy">📋 Copy invite link</button>';
+                els.chSent.style.display = 'block';
+                var copyBtn = $('duel-ch-copy');
+                if (copyBtn) copyBtn.addEventListener('click', function () {
+                    var done = function () { toast('Invite link copied!'); };
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(link).then(done).catch(function () { fallbackCopy(link, done); });
+                    } else {
+                        fallbackCopy(link, done);
+                    }
+                });
+                refreshChallengeBadge();
+            });
+    }
+
+    /* ── Incoming challenge prompt (deep link + arena row reuse) ── */
+    function showIncomingChallengePrompt(ch) {
+        ensureDom();
+        incomingChallenge = ch;
+        var other = otherUser(ch);
+        var name = (other && (other.username || other.name)) || 'A player';
+        els.chTitle.textContent = '⚔️ ' + name + ' challenges you';
+        els.chSearchWrap.style.display = 'none';
+        els.chSent.style.display = 'none';
+        els.chIncoming.style.display = 'block';
+        els.chIncomingText.textContent = challengeGameTitle(ch.gameId) +
+            ' · Ranked 1v1 · expires soon';
+        els.chModal.style.display = 'flex';
+    }
+
+    function respondToIncoming(accept) {
+        var ch = incomingChallenge;
+        closeChallengeModal();
+        if (!ch) return;
+        respondChallenge(ch.id, accept ? 'accept' : 'decline');
+    }
+
+    /* ── ?challenge=<id> deep link ── */
+    function handleChallengeParam() {
+        var id = null;
+        try {
+            id = new URLSearchParams(window.location.search).get('challenge');
+        } catch (e) { /* older browser */ }
+        if (!id) {
+            var m = window.location.href.match(/[?&]challenge=(\d+)/);
+            id = m ? m[1] : null;
+        }
+        if (!id) return;
+        // Strip the param so a refresh doesn't re-prompt.
+        try {
+            var u = new URL(window.location.href);
+            u.searchParams.delete('challenge');
+            window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+        } catch (e) { /* non-fatal */ }
+        pendingChallengeId = String(id);
+        maybeHandlePendingChallenge();
+    }
+
+    function maybeHandlePendingChallenge() {
+        if (!pendingChallengeId) return;
+        if (!getToken() || !getUser()) {
+            // Guests get the auth modal; the id stays pending and is retried
+            // on the next fetchProfile/init pass after login.
+            if (typeof window.openAuthModal === 'function') window.openAuthModal();
+            return;
+        }
+        var id = pendingChallengeId;
+        pendingChallengeId = null;
+        // Socket first — duel_matched fires the instant the opponent accepts.
+        ensureSocket().catch(function () { /* offline — challenges still work via REST */ });
+        fetchChallenges().then(function (list) {
+            var ch = null;
+            list.forEach(function (c) { if (String(c.id) === id) ch = c; });
+            if (!ch) { toast('Challenge not found or already answered'); return; }
+            var mine = iAmChallenger(ch);
+            if (!mine && ch.status === 'pending') {
+                showIncomingChallengePrompt(ch);
+            } else if (ch.status === 'accepted') {
+                toast(mine ? 'Waiting for your opponent to start…' : 'Challenge accepted — starting…');
+            } else {
+                toast('Challenge is no longer pending');
+            }
+        });
+    }
+
     /* ── Public API ── */
     window.DuelClient = {
         startDuel: startDuel,
@@ -1219,7 +1615,10 @@
         getProfile: function () { return profile; },
         isDuelable: isDuelable,
         duelBtnLabel: duelBtnLabel,
-        randomDuelLabel: randomDuelLabel
+        randomDuelLabel: randomDuelLabel,
+        openChallengeModal: openChallengeModal,
+        refreshChallengeBadge: refreshChallengeBadge,
+        handleChallengeParam: handleChallengeParam
     };
     // Direct window 'message' listener for DUEL_* frames — complements the
     // app.js forwarder and survives any event.source equality quirks across
@@ -1238,6 +1637,14 @@
     refreshProfilePill();
     refreshHubPill();
     fetchProfile(); // warm the RP pill for card badges + hub
+    // ⚔️ Direct challenges — badge + ?challenge=<id> deep link. Socket goes
+    // up for signed-in users so challenge lifecycle events and incoming
+    // duel_matched payloads arrive without waiting for a queue search.
+    if (getToken() && getUser()) {
+        ensureSocket().catch(function () { /* offline — REST paths still work */ });
+        refreshChallengeBadge();
+    }
+    handleChallengeParam();
     // 🏆 Ranked Arena entry point in the header.
     var hubBtn = $('duel-hub-btn');
     if (hubBtn) hubBtn.addEventListener('click', openArena);

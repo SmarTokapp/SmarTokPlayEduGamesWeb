@@ -351,6 +351,7 @@ function renderGrid() {
       </div>
       <button class="card-star" data-game-id="${escapeHtml(game.id)}">☆</button>
       ${duelable ? `<button class="card-duel" data-game-id="${escapeHtml(game.id)}" title="1v1 Ranked Duel">${duelLabel}</button>` : ''}
+      ${duelable ? `<button class="card-challenge" data-game-id="${escapeHtml(game.id)}" title="Challenge a Friend">⚔️+</button>` : ''}
       <div class="card-info">
         <div class="card-title">${escapeHtml(game.title)}</div>
         <div class="card-cat">${escapeHtml(tCategory(game.category, currentLang))}</div>
@@ -363,6 +364,12 @@ function renderGrid() {
     if (duelBtn) duelBtn.addEventListener('click', e => {
       e.stopPropagation();
       if (window.DuelClient) DuelClient.startDuel(game);
+    });
+    // ⚔️ Challenge a Friend — username picker → challenge link.
+    const chBtn = card.querySelector('.card-challenge');
+    if (chBtn) chBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (window.DuelClient) DuelClient.openChallengeModal(game);
     });
     card.addEventListener('click', () => openPlayer(game));
     frag.appendChild(card);
