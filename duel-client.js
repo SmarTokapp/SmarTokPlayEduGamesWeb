@@ -246,8 +246,8 @@
     function refreshProfilePill() {
         document.querySelectorAll('.card-duel').forEach(function (btn) {
             if (profile) {
-                btn.innerHTML = duelBtnLabel() + ' <span class="card-duel-elo">' + profile.elo + '</span>';
-                btn.title = profile.tier + ' · ' + profile.elo + ' RP · ' + (profile.winStreak || 0) + ' win streak';
+                btn.innerHTML = duelBtnLabel() + ' <span class="card-duel-elo">' + (profile.rankPoints != null ? profile.rankPoints : 0) + '</span>';
+                btn.title = profile.tier + ' · ' + (profile.rankPoints != null ? profile.rankPoints : 0) + ' RP · ' + (profile.winStreak || 0) + ' win streak';
             } else {
                 btn.innerHTML = duelBtnLabel();
                 btn.title = '1v1 Ranked Duel';
@@ -431,7 +431,7 @@
         ensureDom();
         var me = getUser() || {};
         var myName = (match.you && match.you.username) || me.username || me.name || 'You';
-        var myElo = (match.you && match.you.elo) || (profile && profile.elo) || 1000;
+        var myElo = (profile && profile.rankPoints != null ? profile.rankPoints : 0);
         var myTier = profile ? profile.tier : '';
         els.vsMe.innerHTML =
             avatarHtml({ avatar_url: me.avatar_url || me.avatar, username: myName }, 'duel-vs-avatar') +
@@ -863,28 +863,30 @@
         var myScore = mySideLetter === 'a' ? (d.scores ? d.scores.a : 0) : (d.scores ? d.scores.b : 0);
         var oppScore = mySideLetter === 'a' ? (d.scores ? d.scores.b : 0) : (d.scores ? d.scores.a : 0);
         var outcome = d.winnerSide === 'draw' ? 'draw' : (d.winnerSide === mySideLetter ? 'win' : 'loss');
-        var eloDelta = d.eloDelta != null ? d.eloDelta : null;
-        if (mySideLetter === 'b' && eloDelta != null) eloDelta = -eloDelta; // stored as player-A delta
-        var prevElo = profile ? profile.elo : null;
+        // The card's "RP" is rank_points (+25/-12), not internal matchmaking
+        // ELO — prefer rankPointsDelta, then the authoritative profile diff.
+        var rpDelta = d.rankPointsDelta != null ? d.rankPointsDelta : null;
+        if (mySideLetter === 'b' && rpDelta != null) rpDelta = -rpDelta; // stored as player-A delta
+        var prevRp = profile && profile.rankPoints != null ? profile.rankPoints : null;
 
-        // Refetch profile for the fresh streak/ELO after the update.
+        // Refetch profile for the fresh streak/RP after the update.
         var fresh = null;
         var refetchHeaders = authHeaders();
         if (refetchHeaders) try {
             var res = await fetch(API_BASE + '/api/duels/profile', { headers: refetchHeaders });
             var data = await res.json();
-            if (data && data.success && data.profile) { fresh = data.profile; profile = data.profile; refreshProfilePill(); }
+            if (data && data.success && data.profile) { fresh = data.profile; profile = data.profile; refreshProfilePill(); refreshHubPill(); }
         } catch (e) { /* keep stale profile */ }
-        // K-factor depends on each player's own RP, so side deltas aren't
+        // K-factor depends on each player's own rating, so side deltas aren't
         // exact negations — prefer the authoritative profile diff.
-        if (fresh && prevElo != null) eloDelta = fresh.elo - prevElo;
+        if (fresh && prevRp != null && fresh.rankPoints != null) rpDelta = fresh.rankPoints - prevRp;
 
         els.outcome.textContent = outcome === 'win' ? '🏆 VICTORY' : outcome === 'draw' ? '🤝 DRAW' : '💀 DEFEAT';
         els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
         fillResultPlayers(myScore || 0, oppScore || 0, d);
-        els.rElo.innerHTML = eloDelta == null ? '' :
-            '<span class="' + (eloDelta >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (eloDelta >= 0 ? '+' : '') + eloDelta + ' RP</span>' +
-            (fresh ? ' · ' + fresh.elo + ' RP · ' + esc(fresh.tier) : '');
+        els.rElo.innerHTML = rpDelta == null ? '' :
+            '<span class="' + (rpDelta >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (rpDelta >= 0 ? '+' : '') + rpDelta + ' RP</span>' +
+            (fresh ? ' · ' + (fresh.rankPoints != null ? fresh.rankPoints : 0) + ' RP · ' + esc(fresh.tier) : '');
         els.rStreak.textContent = fresh ? 'Win streak: ' + (fresh.winStreak || 0) : '';
         els.result.style.display = 'flex';
         els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? 'won' : outcome === 'draw' ? 'draw' : 'lost');
@@ -948,6 +950,14 @@
         hideRadar();
         hideHud();
         if (els.result) els.result.style.display = 'none';
+        // Never leave a stale overlay mounted: the VS card is hidden only by
+        // its 2s timer, so a teardown mid-card would otherwise cover the
+        // whole site (fixed inset:0, z-index above the player overlay).
+        if (els.vs) els.vs.style.display = 'none';
+        // Belt-and-suspenders: the duel flex-column class must be gone even
+        // if the HUD path was skipped (teardown during radar/VS).
+        var playerOverlay = $(PLAYER_OVERLAY_ID);
+        if (playerOverlay) playerOverlay.classList.remove('duel-active');
         // Leaving mid-match (result not yet completed server-side) tells the
         // engine to finalize now — a forfeit loss, or a normal completion
         // when our duel_result was already recorded.
@@ -976,9 +986,9 @@
     function shareText() {
         var p = profile || {};
         var tier = p.tier || 'Unranked';
-        var elo = p.elo != null ? p.elo : '—';
+        var rp = p.rankPoints != null ? p.rankPoints : 0;
         var streak = p.winStreak || 0;
-        return 'I am ' + tier + ' in SmarTokPlay 1v1 Ranked — ' + elo +
+        return 'I am ' + tier + ' in SmarTokPlay 1v1 Ranked — ' + rp +
             ' RP, ' + streak + ' win streak! ⚔️ Play at https://edugames.smartok.app';
     }
     function doShare() {
@@ -1038,7 +1048,7 @@
     function refreshHubPill() {
         var pill = $('duel-hub-elo');
         if (!pill) return;
-        pill.textContent = profile ? (profile.tier + ' · ' + profile.elo) : '';
+        pill.textContent = profile ? (profile.tier + ' · ' + (profile.rankPoints != null ? profile.rankPoints : 0)) : '';
     }
 
     function openArena() {
@@ -1065,7 +1075,7 @@
     function renderArenaStats() {
         var p = profile;
         els.arenaTier.textContent = p ? p.tier : '—';
-        els.arenaElo.textContent = p ? p.elo + ' RP' : '— RP';
+        els.arenaElo.textContent = p ? (p.rankPoints != null ? p.rankPoints : 0) + ' RP' : '— RP';
         if (p) {
             var total = (p.wins || 0) + (p.losses || 0) + (p.draws || 0);
             var winRate = total > 0 ? Math.round(((p.wins || 0) / total) * 100) : 0;
@@ -1109,7 +1119,7 @@
                     avatarHtml({ avatar_url: r.avatar, username: r.username }, 'duel-lb-avatar') +
                     '<span class="duel-lb-name">' + esc(r.username || 'Player') + '</span>' +
                     '<span class="duel-lb-tier">' + esc(r.tier || '') + '</span>' +
-                    '<span class="duel-lb-elo">' + (r.elo || 0) + '</span>' +
+                    '<span class="duel-lb-elo">' + (r.rankPoints != null ? r.rankPoints : 0) + '</span>' +
                     '<span class="duel-lb-wl">' + (r.wins || 0) + 'W/' + (r.losses || 0) + 'L</span>' +
                     '</div>';
             });

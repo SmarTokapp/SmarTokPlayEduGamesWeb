@@ -512,7 +512,15 @@ function closePlayer() {
   const overlay = document.getElementById('player-overlay');
   document.getElementById('player-frame').src = 'about:blank';
   overlay.style.display = 'none';
-  document.body.style.overflow = '';
+  // Defensive viewport restore — no game/duel path may leave the page
+  // chrome locked on mobile: drop the duel flex-mode class even if duel
+  // cleanup somehow missed it, and clear any inline layout styles a
+  // fullscreen or duel overlay set on <body>/<html>.
+  overlay.classList.remove('duel-active');
+  ['overflow', 'overflow-x', 'overflow-y', 'height', 'position', 'top', 'left', 'right', 'bottom', 'touch-action', 'transform', 'transform-origin', 'zoom'].forEach((prop) => {
+    if (document.body && document.body.style) document.body.style.removeProperty(prop);
+    if (document.documentElement && document.documentElement.style) document.documentElement.style.removeProperty(prop);
+  });
   activeGame = null;
   showBackToGames(); // reset for the next game open
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});

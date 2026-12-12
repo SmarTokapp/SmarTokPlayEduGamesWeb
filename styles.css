@@ -550,3 +550,8 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 /* Duel HUD avatar slots — stable wrappers so innerHTML swaps never detach nodes */
 .duel-hud-avatar-slot{display:inline-flex;flex-shrink:0;line-height:0}
 .duel-hud-avatar.duel-avatar-fallback{display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff}
+
+/* Duel root wrapper — display:contents keeps it out of the body's
+   flex column so it can never stretch or shift the page after a duel
+   exits on mobile. All duel overlays inside are position:fixed anyway. */
+#duel-root{display:contents}
