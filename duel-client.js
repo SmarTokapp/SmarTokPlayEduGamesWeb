@@ -498,7 +498,7 @@
     function onQueueStatus(d) {
         if (!d) return;
         if (d.state === 'ghost_opponent') els.radarSub.textContent = 'Finding a recorded rival…';
-        else if (d.state === 'bot_opponent') els.radarSub.textContent = 'Training against AI rival…';
+        else if (d.state === 'bot_opponent') els.radarSub.textContent = 'Training against a rival…';
     }
 
     /* ── VS intro ── */
@@ -515,11 +515,14 @@
 
         var opp = match.opponent || {};
         var oppName = opp.username || opp.botName || 'Rival';
-        var oppElo = opp.elo || 1000;
+        var oppRp = opp.rankPoints != null ? opp.rankPoints : 0;
+        var oppTag = match.opponentType === 'bot' ? 'Rival'
+            : match.opponentType === 'ghost' ? 'Ghost'
+            : match.opponentType === 'challenge' ? 'Challenge' : 'Live';
         els.vsOpp.innerHTML =
             avatarHtml({ avatar_url: opp.avatar, username: oppName }, 'duel-vs-avatar') +
             '<div class="duel-vs-name">' + esc(oppName) + '</div>' +
-            '<div class="duel-vs-elo">' + oppElo + ' RP' + (match.opponentType ? ' · ' + esc(match.opponentType === 'bot' ? 'AI' : match.opponentType) : '') + '</div>';
+            '<div class="duel-vs-elo">' + oppRp + ' RP · ' + esc(oppTag) + '</div>';
 
         els.vs.style.display = 'flex';
         clearTimeout(vsTimer);
@@ -1325,14 +1328,14 @@
             rows.forEach(function (r) {
                 var outcome = r.won ? 'win' : (r.drawn ? 'draw' : 'loss');
                 var opp = r.opponentUsername ||
-                    (r.opponentType === 'bot' ? 'AI Rival' : r.opponentType === 'ghost' ? 'Ghost' : 'Rival');
+                    (r.opponentType === 'bot' ? 'Rival' : r.opponentType === 'ghost' ? 'Ghost' : 'Rival');
                 var d = r.eloDelta;
                 html += '<div class="duel-hist-row">' +
                     '<div class="duel-hist-top"><span class="duel-hist-game">' + esc(r.gameId || 'game') + '</span>' +
                     '<span class="duel-hist-badge duel-hist-' + outcome + '">' +
                     (outcome === 'win' ? 'Victory' : outcome === 'draw' ? 'Draw' : 'Defeat') + '</span></div>' +
                     '<div class="duel-hist-sub duel-hist-sub-opp">' + historyAvatarHtml(r.opponentAvatar, opp) +
-                    'vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'AI' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
+                    'vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'Rival' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
                     ' · ' + (r.myScore || 0) + '—' + (r.opponentScore || 0) +
                     (d == null ? '' : ' · <b class="' + (d >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (d >= 0 ? '+' : '') + d + ' RP</b>') +
                     '</div></div>';
