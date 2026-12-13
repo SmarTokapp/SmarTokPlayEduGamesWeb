@@ -395,6 +395,9 @@ function isNewYearEventWindow(now) {
                     reconnectionDelay: 1000,
                     timeout: 20000
                 });
+                // Fresh Socket instance — handlers must bind onto it even if
+                // a previous socket was torn down without unbindSocketHandlers.
+                socketHandlersBound = false;
             } catch (e) { fail(e); return; }
             // Render free-tier cold starts can exceed the handshake window —
             // give the first connect a hard cap so the radar never hangs.
@@ -443,6 +446,14 @@ function isNewYearEventWindow(now) {
         });
         // Presence-layer auth rejection (bad/expired JWT on user_connect).
         socket.on('auth_error', function () { handleSessionExpired(); });
+        // 🔔 In-app bell badge — the backend fans every notifications-table
+        // insert out as 'new_notification'; notifications.js listens for the
+        // custom window event to refresh its unread count live.
+        socket.on('new_notification', function (d) {
+            try {
+                window.dispatchEvent(new CustomEvent('smartok:new_notification', { detail: d }));
+            } catch (e) { /* ignore */ }
+        });
         // A dead socket mid-search must never leave the radar spinning.
         socket.on('disconnect', function () {
             if (queuedGameId && els && els.radar && els.radar.style.display !== 'none') {
@@ -460,7 +471,7 @@ function isNewYearEventWindow(now) {
         ['duel_queue_status', 'duel_matched', 'duel_start', 'duel_state', 'duel_waiting_opponent',
          'duel_sudden_death', 'duel_completed', 'duel_forfeit', 'duel_abandoned', 'duel_rematch_request',
          'duel_challenge_received', 'duel_challenge_accepted', 'duel_challenge_declined',
-         'duel_error'].forEach(function (ev) { socket.off(ev); });
+         'duel_error', 'new_notification', 'auth_error'].forEach(function (ev) { socket.off(ev); });
         socketHandlersBound = false;
     }
 
@@ -753,6 +764,13 @@ function isNewYearEventWindow(now) {
 
     /* ── Socket event handlers ── */
     function onMatched(match) {
+        // Duplicate-delivery guard — the backend emits duel_matched over the
+        // socket AND returns the same payload in the REST accept/start
+        // response; whichever copy arrives second must not relaunch.
+        if (match && match.matchUuid && activeDuel &&
+            activeDuel.matchUuid === match.matchUuid && !activeDuel.completed) {
+            return;
+        }
         // ⚔️ Direct challenges (opponentType 'challenge') arrive WITHOUT an
         // active queue search — accepting a challenge emits duel_matched to
         // both sockets. They win over any in-progress random search.
@@ -1449,8 +1467,12 @@ function isNewYearEventWindow(now) {
             authedPost('/api/duels/challenges/' + id + '/respond', { action: action }).then(function (res) {
                 if (!res || !res.success) {
                     toast((res && res.message) || 'Could not update the challenge');
-                } else if (action === 'accept' && res.started) {
-                    toast('Match starting…');
+                } else if (action === 'accept') {
+                    toast(res.started ? 'Match starting…' : 'Challenge accepted — waiting for them to start');
+                    // REST returns the caller's duel_matched payload inline —
+                    // inject it so the match launches even if the socket copy
+                    // is missed (socket emit deduped by matchUuid).
+                    if (res.match) onMatched(res.match);
                 }
                 arenaData.challenges = null;
                 refreshChallengeBadge();
@@ -1470,6 +1492,7 @@ function isNewYearEventWindow(now) {
                 toast((res && res.message) || 'Match could not start — opponent may be offline');
             } else {
                 toast('Match starting…');
+                if (res.match) onMatched(res.match);
             }
             arenaData.challenges = null;
             refreshChallengeBadge();
@@ -1645,7 +1668,12 @@ function isNewYearEventWindow(now) {
         randomDuelLabel: randomDuelLabel,
         openChallengeModal: openChallengeModal,
         refreshChallengeBadge: refreshChallengeBadge,
-        handleChallengeParam: handleChallengeParam
+        handleChallengeParam: handleChallengeParam,
+        // ⚔️ Notification-center actions — accept/start a challenge by id.
+        // Both inject the REST match payload via onMatched internally.
+        respondChallenge: respondChallenge,
+        startChallenge: startAcceptedChallenge,
+        fetchChallenges: fetchChallenges
     };
     // Direct window 'message' listener for DUEL_* frames — complements the
     // app.js forwarder and survives any event.source equality quirks across

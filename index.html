@@ -38,7 +38,8 @@
         <span class="brand-sub" data-i18n="brand_sub">Free Educational Games</span>
       </div>
     </div>
-    <div class="header-right">
+        <div class="header-right">
+      <button id="notif-bell-btn" class="icon-btn notif-bell-btn" title="Notifications" aria-label="Notifications">&#128276;<span id="notif-bell-badge" class="notif-badge" style="display:none"></span></button>
       <button id="duel-random-btn" class="duel-random-btn" title="1v1 Random Duel">🎲</button>
       <button id="duel-hub-btn" class="duel-hub-btn" title="1v1 Ranked Arena">🏆 <span id="duel-hub-elo"></span></button>
       <span class="store-badge" data-i18n="store_badge">Coming soon on Google Play</span>
@@ -199,6 +200,7 @@
   <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
   <script src="/i18n.js?v=5"></script>
   <script src="/app.js?v=5"></script>
-  <script src="/duel-client.js?v=2"></script>
+      <script src="/duel-client.js?v=2"></script>
+    <script src="/notifications.js?v=1"></script>
 </body>
 </html>
