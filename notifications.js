@@ -32,6 +32,30 @@
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
     }
+    // 🌐 UI strings follow the active EduGames language (app.js tr());
+    // English fallback comes free inside tr(). {var} placeholders are
+    // interpolated by trVars — game titles themselves stay English.
+    function tr(key) {
+        return (typeof window.tr === 'function') ? window.tr(key) : key;
+    }
+    function trVars(key, vars) {
+        var s = tr(key);
+        if (vars) {
+            Object.keys(vars).forEach(function (k) {
+                s = String(s).split('{' + k + '}').join(String(vars[k]));
+            });
+        }
+        return s;
+    }
+    // notifications.metadata arrives as JSONB (object) — normalize for
+    // safe field access on duel rows (senderUsername/gameName/…).
+    function notifMeta(n) {
+        var m = n && n.metadata;
+        if (typeof m === 'string') {
+            try { m = JSON.parse(m); } catch (e) { m = null; }
+        }
+        return (m && typeof m === 'object') ? m : {};
+    }
     function timeAgo(iso) {
         var t = Date.parse(iso);
         if (!t) return '';
@@ -179,7 +203,7 @@
         var unreadCount = document.getElementById('notif-unread-count');
         if (!list) return;
         var unread = state.items.filter(function (n) { return !n.is_read; }).length;
-        if (unreadCount) unreadCount.textContent = unread > 0 ? unread + ' unread' : '';
+        if (unreadCount) unreadCount.textContent = unread > 0 ? trVars('notif_unread', { count: unread }) : '';
         if (!state.items.length) {
             list.innerHTML = '';
             if (empty) empty.style.display = 'block';
@@ -195,33 +219,44 @@
                 ? '<img class="notif-avatar" src="' + esc(avatar) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
                 : '<div class="notif-avatar notif-avatar-fallback">' + esc(String(actor).charAt(0).toUpperCase() || '?') + '</div>';
 
+            // ⚔️ Duel rows re-localize client-side via notifications.metadata
+            // — the stored message is only a send-time snapshot.
+            var isDuel = n.type === 'duel_challenge' || n.type === 'duel_accepted';
+            var meta = isDuel ? notifMeta(n) : {};
+            var duelText = (isDuel && meta.senderUsername && meta.gameName)
+                ? trVars(n.type === 'duel_challenge' ? 'notif_duel_challenge' : 'notif_duel_accepted',
+                    { user: meta.senderUsername, game: meta.gameName })
+                : null;
+
             // Duel quick actions — only while the challenge is still live.
             var actions = '';
             var ch = challengeFor(n);
             if (n.type === 'duel_challenge' && ch && ch.status === 'pending' && !iAmChallenger(ch)) {
-                var oppName = esc(((ch.opponent && ch.opponent.username) || actor));
                 actions =
                     '<div class="notif-actions">' +
-                    '<button class="notif-btn notif-btn-accept" data-notif-id="' + n.id + '" data-act="accept">Accept</button>' +
-                    '<button class="notif-btn notif-btn-decline" data-notif-id="' + n.id + '" data-act="decline">Decline</button>' +
+                    '<button class="notif-btn notif-btn-accept" data-notif-id="' + n.id + '" data-act="accept">' + esc(tr('notif_accept')) + '</button>' +
+                    '<button class="notif-btn notif-btn-decline" data-notif-id="' + n.id + '" data-act="decline">' + esc(tr('notif_decline')) + '</button>' +
                     '</div>' +
-                    '<div class="notif-sub">⚔️ ' + esc(challengeGameTitle(ch.gameId)) + ' vs ' + oppName + '</div>';
+                    '<div class="notif-sub">' + esc(trVars('notif_duel_sub', { game: challengeGameTitle(ch.gameId), opp: ((ch.opponent && ch.opponent.username) || actor) })) + '</div>';
             } else if (n.type === 'duel_accepted' && ch && ch.status === 'accepted' && !ch.matchUuid && iAmChallenger(ch)) {
-                var opp2 = esc(((ch.opponent && ch.opponent.username) || 'them'));
                 actions =
                     '<div class="notif-actions">' +
-                    '<button class="notif-btn notif-btn-start" data-notif-id="' + n.id + '" data-act="start">▶ Start Duel</button>' +
+                    '<button class="notif-btn notif-btn-start" data-notif-id="' + n.id + '" data-act="start">' + esc(tr('notif_start_duel')) + '</button>' +
                     '</div>' +
-                    '<div class="notif-sub">⚔️ ' + esc(challengeGameTitle(ch.gameId)) + ' vs ' + opp2 + ' — accepted, ready when you are</div>';
-            } else if (n.type === 'duel_challenge' || n.type === 'duel_accepted') {
-                actions = '<div class="notif-sub">⚔️ Duel challenge</div>';
+                    '<div class="notif-sub">' + esc(trVars('notif_duel_accepted_sub', { game: challengeGameTitle(ch.gameId), opp: ((ch.opponent && ch.opponent.username) || 'them') })) + '</div>';
+            } else if (isDuel) {
+                actions = '<div class="notif-sub">' + esc(tr('notif_duel_fallback')) + '</div>';
             }
+
+            var textHtml = duelText
+                ? esc(duelText) // duel templates already embed {user} — no actor prefix
+                : '<b>' + esc(actor) + '</b> ' + esc(n.message || '');
 
             return '<div class="notif-item' + unreadCls + '" data-notif-id="' + n.id + '" data-notif-type="' + esc(n.type) + '">' +
                 '<div class="notif-icon">' + notifIcon(n.type) + '</div>' +
                 avatarHtml +
                 '<div class="notif-body">' +
-                '<div class="notif-text"><b>' + esc(actor) + '</b> ' + esc(n.message || '') + '</div>' +
+                '<div class="notif-text">' + textHtml + '</div>' +
                 actions +
                 '<div class="notif-time">' + timeAgo(n.created_at) + '</div>' +
                 '</div>' +
@@ -260,15 +295,15 @@
         overlay.innerHTML =
             '<div class="notif-sheet">' +
             '<div class="notif-head">' +
-            '<span class="notif-title">Notifications</span>' +
+            '<span class="notif-title" id="notif-title"></span>' +
             '<span class="notif-unread-count" id="notif-unread-count"></span>' +
             '<button class="notif-close" id="notif-close" aria-label="Close">✕</button>' +
             '</div>' +
             '<div class="notif-toolbar">' +
-            '<button class="notif-readall" id="notif-readall">Mark all read</button>' +
+            '<button class="notif-readall" id="notif-readall"></button>' +
             '</div>' +
             '<div class="notif-list" id="notif-list"></div>' +
-            '<div class="notif-empty" id="notif-empty" style="display:none">No notifications yet</div>' +
+            '<div class="notif-empty" id="notif-empty" style="display:none"></div>' +
             '</div>';
         document.body.appendChild(overlay);
 
@@ -288,6 +323,14 @@
     function openModal() {
         ensureModal();
         state.open = true;
+        // Re-localize chrome on every open — the active language may have
+        // changed since the modal DOM was first built.
+        var titleEl = document.getElementById('notif-title');
+        var readAllEl = document.getElementById('notif-readall');
+        var emptyEl = document.getElementById('notif-empty');
+        if (titleEl) titleEl.textContent = tr('notif_title');
+        if (readAllEl) readAllEl.textContent = tr('notif_mark_all');
+        if (emptyEl) emptyEl.textContent = tr('notif_empty');
         document.getElementById('notif-modal').style.display = 'flex';
         document.getElementById('notif-list').innerHTML = '<div class="notif-loading">Loading…</div>';
         fetchAll();
