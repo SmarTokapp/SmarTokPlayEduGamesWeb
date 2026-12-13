@@ -128,6 +128,22 @@ function isNewYearEventWindow(now) {
         if (t) { t.textContent = msg; t.style.display = 'block'; setTimeout(function () { t.style.display = 'none'; }, 2600); }
     }
     function tr(key) { return (typeof window.tr === 'function') ? window.tr(key) : key; }
+    // {var} interpolation — same contract as notifications.js trVars().
+    function trVars(key, vars) {
+        var s = tr(key);
+        if (vars) {
+            Object.keys(vars).forEach(function (k) {
+                s = String(s).split('{' + k + '}').join(String(vars[k]));
+            });
+        }
+        return s;
+    }
+    function tagFor(type) {
+        if (type === 'bot') return tr('duel_tag_rival');
+        if (type === 'ghost') return tr('duel_tag_ghost');
+        if (type === 'challenge') return tr('duel_tag_challenge');
+        return tr('duel_tag_live');
+    }
 
     /* ── DOM construction (built once, lazily) ── */
     function ensureDom() {
@@ -139,10 +155,10 @@ function isNewYearEventWindow(now) {
             '<div id="duel-radar" class="duel-overlay" style="display:none">' +
               '<div class="duel-card duel-radar-card">' +
                 '<div class="duel-radar-ring"><div class="duel-radar-core">⚔️</div></div>' +
-                '<div class="duel-radar-title">Searching for opponent…</div>' +
-                '<div class="duel-radar-sub" id="duel-radar-sub">1v1 Ranked Duel</div>' +
+                '<div class="duel-radar-title" id="duel-radar-title">' + tr('duel_searching') + '</div>' +
+                '<div class="duel-radar-sub" id="duel-radar-sub">' + tr('duel_sub_ranked') + '</div>' +
                 '<div class="duel-radar-time" id="duel-radar-time">0s</div>' +
-                '<button class="duel-btn duel-btn-ghost" id="duel-radar-cancel">Cancel</button>' +
+                '<button class="duel-btn duel-btn-ghost" id="duel-radar-cancel">' + tr('duel_cancel') + '</button>' +
               '</div>' +
             '</div>' +
             // VS intro card
@@ -175,7 +191,7 @@ function isNewYearEventWindow(now) {
             // Match result overlay
             '<div id="duel-result" class="duel-overlay" style="display:none">' +
               '<div class="duel-card duel-result-card">' +
-                '<div class="duel-result-outcome" id="duel-result-outcome">VICTORY</div>' +
+                '<div class="duel-result-outcome" id="duel-result-outcome">' + tr('duel_victory') + '</div>' +
                 '<div class="duel-result-players">' +
                   '<div class="duel-result-side" id="duel-result-me"></div>' +
                   '<div class="duel-result-mid">VS</div>' +
@@ -184,9 +200,9 @@ function isNewYearEventWindow(now) {
                 '<div class="duel-result-elo" id="duel-result-elo"></div>' +
                 '<div class="duel-result-streak" id="duel-result-streak"></div>' +
                 '<div class="duel-result-btns">' +
-                  '<button class="duel-btn duel-btn-primary" id="duel-result-again">Play Again (1v1)</button>' +
-                  '<button class="duel-btn duel-btn-ghost" id="duel-result-share">📤 Share</button>' +
-                  '<button class="duel-btn duel-btn-ghost" id="duel-result-close">Close</button>' +
+                  '<button class="duel-btn duel-btn-primary" id="duel-result-again">' + tr('duel_play_again') + '</button>' +
+                  '<button class="duel-btn duel-btn-ghost" id="duel-result-share">' + tr('duel_share') + '</button>' +
+                  '<button class="duel-btn duel-btn-ghost" id="duel-result-close">' + tr('duel_close') + '</button>' +
                 '</div>' +
               '</div>' +
             '</div>' +
@@ -198,17 +214,17 @@ function isNewYearEventWindow(now) {
                   '<div class="duel-arena-elo" id="duel-arena-elo">— RP</div>' +
                   '<div class="duel-arena-record" id="duel-arena-record"></div>' +
                   '<div class="duel-arena-streak" id="duel-arena-streak"></div>' +
-                  '<button class="duel-btn duel-btn-ghost duel-arena-share" id="duel-arena-share">📤 Share</button>' +
+                  '<button class="duel-btn duel-btn-ghost duel-arena-share" id="duel-arena-share">' + tr('duel_share') + '</button>' +
                 '</div>' +
-                '<div id="duel-event-banner" class="duel-event-banner" style="display:none">🎆 New Year 2027 Event: 2x RP</div>' +
+                '<div id="duel-event-banner" class="duel-event-banner" style="display:none">' + tr('duel_event_banner') + '</div>' +
                 '<div class="duel-arena-tabs">' +
-                  '<button class="duel-tab active" data-tab="lb">Leaderboard</button>' +
-                  '<button class="duel-tab" data-tab="history">Match History</button>' +
-                  '<button class="duel-tab" data-tab="challenges">⚔️ Challenges' +
+                  '<button class="duel-tab active" data-tab="lb">' + tr('duel_tab_leaderboard') + '</button>' +
+                  '<button class="duel-tab" data-tab="history">' + tr('duel_tab_history') + '</button>' +
+                  '<button class="duel-tab" data-tab="challenges">' + tr('duel_tab_challenges') +
                     '<span class="duel-tab-badge" id="duel-tab-ch-badge" style="display:none"></span></button>' +
                 '</div>' +
                 '<div id="duel-arena-list" class="duel-arena-list"></div>' +
-                '<button class="duel-btn duel-btn-ghost" id="duel-arena-close">Close</button>' +
+                '<button class="duel-btn duel-btn-ghost" id="duel-arena-close">' + tr('duel_close') + '</button>' +
               '</div>' +
             '</div>' +
             // ⚔️ Challenge a Friend — username search → POST /api/duels/challenge
@@ -217,21 +233,21 @@ function isNewYearEventWindow(now) {
             '<div id="duel-challenge-modal" class="duel-overlay" style="display:none">' +
               '<div class="duel-card duel-challenge-card">' +
                 '<div class="duel-arena-head">' +
-                  '<div class="duel-challenge-title" id="duel-ch-title">⚔️ Challenge a Friend</div>' +
+                  '<div class="duel-challenge-title" id="duel-ch-title">' + tr('duel_ch_title') + '</div>' +
                   '<button class="duel-btn duel-btn-ghost" id="duel-ch-close">✕</button>' +
                 '</div>' +
                 '<div id="duel-ch-searchwrap">' +
                   '<div class="duel-ch-searchrow">' +
-                    '<input id="duel-ch-input" class="duel-ch-input" type="text" placeholder="Friend\'s username…" autocomplete="off" maxlength="40">' +
-                    '<button class="duel-btn duel-btn-primary" id="duel-ch-search">Search</button>' +
+                    '<input id="duel-ch-input" class="duel-ch-input" type="text" placeholder="' + tr('duel_ch_placeholder') + '" autocomplete="off" maxlength="40">' +
+                    '<button class="duel-btn duel-btn-primary" id="duel-ch-search">' + tr('duel_ch_search_btn') + '</button>' +
                   '</div>' +
                   '<div id="duel-ch-results" class="duel-ch-results"></div>' +
                 '</div>' +
                 '<div id="duel-ch-incoming" style="display:none">' +
                   '<div class="duel-ch-incoming-text" id="duel-ch-incoming-text"></div>' +
                   '<div class="duel-ch-incoming-btns">' +
-                    '<button class="duel-btn duel-btn-primary" id="duel-ch-accept">Accept</button>' +
-                    '<button class="duel-btn duel-btn-ghost" id="duel-ch-decline">Decline</button>' +
+                    '<button class="duel-btn duel-btn-primary" id="duel-ch-accept">' + tr('duel_accept') + '</button>' +
+                    '<button class="duel-btn duel-btn-ghost" id="duel-ch-decline">' + tr('duel_decline') + '</button>' +
                   '</div>' +
                 '</div>' +
                 '<div id="duel-ch-sent" class="duel-ch-sent" style="display:none"></div>' +
@@ -291,8 +307,40 @@ function isNewYearEventWindow(now) {
         els.arena.querySelectorAll('.duel-tab').forEach(function (tab) {
             tab.addEventListener('click', function () { switchArenaTab(tab.getAttribute('data-tab')); });
         });
+        applyDuelI18n();
         return els;
     }
+
+    // Re-localize the static duel chrome after a language switch — the DOM
+    // is built once, so labels baked at build time are refreshed here.
+    // Dynamic areas (arena list, challenge results, toasts) always render
+    // in the current language at event time.
+    function applyDuelI18n() {
+        if (!els.root) return;
+        var set = function (id, key) { var n = $(id); if (n) n.textContent = tr(key); };
+        set('duel-radar-title', 'duel_searching');
+        set('duel-radar-cancel', 'duel_cancel');
+        set('duel-result-again', 'duel_play_again');
+        set('duel-result-share', 'duel_share');
+        set('duel-result-close', 'duel_close');
+        set('duel-arena-share', 'duel_share');
+        set('duel-arena-close', 'duel_close');
+        set('duel-event-banner', 'duel_event_banner');
+        set('duel-ch-search', 'duel_ch_search_btn');
+        set('duel-ch-accept', 'duel_accept');
+        set('duel-ch-decline', 'duel_decline');
+        var banner = $('duel-event-banner');
+        if (banner) banner.style.display = isNewYearEventWindow() ? '' : 'none';
+        var input = $('duel-ch-input');
+        if (input) input.setAttribute('placeholder', tr('duel_ch_placeholder'));
+        els.arena && els.arena.querySelectorAll('.duel-tab').forEach(function (tab) {
+            var key = tab.getAttribute('data-tab') === 'lb' ? 'duel_tab_leaderboard'
+                : tab.getAttribute('data-tab') === 'history' ? 'duel_tab_history'
+                : 'duel_tab_challenges';
+            if (tab.firstChild && tab.firstChild.nodeType === 3) tab.firstChild.nodeValue = tr(key);
+        });
+    }
+    window.duelApplyI18n = applyDuelI18n;
 
     function avatarHtml(user, cls) {
         var url = user && (user.avatar_url || user.avatar);
@@ -318,9 +366,13 @@ function isNewYearEventWindow(now) {
         document.querySelectorAll('.card-duel').forEach(function (btn) {
             btn.innerHTML = duelBtnLabel();
             if (profile) {
-                btn.title = profile.tier + ' · ' + (profile.rankPoints != null ? profile.rankPoints : 0) + ' RP · ' + (profile.winStreak || 0) + ' win streak';
+                btn.title = trVars('duel_profile_title', {
+                    tier: profile.tier || tr('duel_unranked'),
+                    rp: profile.rankPoints != null ? profile.rankPoints : 0,
+                    streak: profile.winStreak || 0
+                });
             } else {
-                btn.title = '1v1 Ranked Duel';
+                btn.title = tr('duel_sub_ranked');
             }
         });
     }
@@ -361,7 +413,7 @@ function isNewYearEventWindow(now) {
         profile = null;
         refreshProfilePill();
         refreshHubPill();
-        toast('Session expired — please sign in again');
+        toast(tr('duel_session_expired'));
         if (typeof window.openAuthModal === 'function') window.openAuthModal();
     }
 
@@ -442,7 +494,7 @@ function isNewYearEventWindow(now) {
                 handleSessionExpired();
                 return;
             }
-            toast('Duel error: ' + (d && (d.message || d.reason) || 'unknown'));
+            toast(tr('duel_error_prefix') + ': ' + (d && (d.message || d.reason) || tr('duel_unknown')));
         });
         // Presence-layer auth rejection (bad/expired JWT on user_connect).
         socket.on('auth_error', function () { handleSessionExpired(); });
@@ -461,7 +513,7 @@ function isNewYearEventWindow(now) {
                 isSearching = false;
                 pendingSeq = 0;
                 hideRadar();
-                toast('Connection lost — try again');
+                toast(tr('duel_conn_lost'));
             }
         });
     }
@@ -479,7 +531,7 @@ function isNewYearEventWindow(now) {
     function showRadar(game) {
         ensureDom();
         els.radar.style.display = 'flex';
-        els.radarSub.textContent = (game && game.title ? game.title + ' · ' : '') + '1v1 Ranked';
+        els.radarSub.textContent = (game && game.title ? game.title + ' · ' : '') + tr('duel_ranked_short');
         var t0 = Date.now();
         els.radarTime.textContent = '0s';
         clearInterval(radarTimer);
@@ -491,7 +543,7 @@ function isNewYearEventWindow(now) {
         setTimeout(function () {
             if (queuedGameId && els.radar.style.display !== 'none') {
                 cancelQueue();
-                toast('No opponent found — try again');
+                toast(tr('duel_no_opponent'));
                 if (typeof window.closePlayer === 'function') window.closePlayer();
             }
         }, 12000);
@@ -517,15 +569,15 @@ function isNewYearEventWindow(now) {
 
     function onQueueStatus(d) {
         if (!d) return;
-        if (d.state === 'ghost_opponent') els.radarSub.textContent = 'Finding a recorded rival…';
-        else if (d.state === 'bot_opponent') els.radarSub.textContent = 'Training against a rival…';
+        if (d.state === 'ghost_opponent') els.radarSub.textContent = tr('duel_sub_ghost');
+        else if (d.state === 'bot_opponent') els.radarSub.textContent = tr('duel_sub_bot');
     }
 
     /* ── VS intro ── */
     function showVsCard(match, done) {
         ensureDom();
         var me = getUser() || {};
-        var myName = (match.you && match.you.username) || me.username || me.name || 'You';
+        var myName = (match.you && match.you.username) || me.username || me.name || tr('duel_you');
         var myElo = (profile && profile.rankPoints != null ? profile.rankPoints : 0);
         var myTier = profile ? profile.tier : '';
         els.vsMe.innerHTML =
@@ -534,11 +586,9 @@ function isNewYearEventWindow(now) {
             '<div class="duel-vs-elo">' + myElo + ' RP' + (myTier ? ' · ' + esc(myTier) : '') + '</div>';
 
         var opp = match.opponent || {};
-        var oppName = opp.username || opp.botName || 'Rival';
+        var oppName = opp.username || opp.botName || tr('duel_tag_rival');
         var oppRp = opp.rankPoints != null ? opp.rankPoints : 0;
-        var oppTag = match.opponentType === 'bot' ? 'Rival'
-            : match.opponentType === 'ghost' ? 'Ghost'
-            : match.opponentType === 'challenge' ? 'Challenge' : 'Live';
+        var oppTag = tagFor(match.opponentType);
         els.vsOpp.innerHTML =
             avatarHtml({ avatar_url: opp.avatar, username: oppName }, 'duel-vs-avatar') +
             '<div class="duel-vs-name">' + esc(oppName) + '</div>' +
@@ -575,13 +625,13 @@ function isNewYearEventWindow(now) {
         if (overlay) overlay.classList.add('duel-active');
         els.hud.style.display = 'flex';
 
-        var myName = (match.you && match.you.username) || me.username || me.name || 'You';
+        var myName = (match.you && match.you.username) || me.username || me.name || tr('duel_you');
         if (els.myName) els.myName.textContent = myName;
         els.myAvatar = setHudAvatar('duel-hud-my-avatar',
             { avatar_url: me.avatar_url || me.avatar, username: myName });
 
         var opp = match.opponent || {};
-        var oppName = opp.username || opp.botName || 'Rival';
+        var oppName = opp.username || opp.botName || tr('duel_tag_rival');
         if (els.oppName) els.oppName.textContent = oppName;
         els.oppAvatar = setHudAvatar('duel-hud-opp-avatar',
             { avatar_url: opp.avatar, username: oppName });
@@ -623,7 +673,7 @@ function isNewYearEventWindow(now) {
 
     function setWaiting(waiting) {
         if (!els.hudTimer) return;
-        els.hudTimer.textContent = waiting ? 'waiting…' : fmtTime(activeDuel ? Date.now() - activeDuel.startedAt : 0);
+        els.hudTimer.textContent = waiting ? tr('duel_waiting') : fmtTime(activeDuel ? Date.now() - activeDuel.startedAt : 0);
     }
 
     /* ── Sudden Death / chase window ──
@@ -636,8 +686,8 @@ function isNewYearEventWindow(now) {
        the chase instantly server-side. */
     function suddenDeathLabel(isChaser, target, seconds) {
         return isChaser
-            ? '⚡ Chase! Beat ' + target + ' — ' + seconds + 's'
-            : '⏳ Sudden Death — ' + seconds + 's to catch up';
+            ? trVars('duel_sd_chase', { score: target, s: seconds })
+            : trVars('duel_sd_death', { s: seconds });
     }
 
     function onSuddenDeath(d) {
@@ -702,14 +752,14 @@ function isNewYearEventWindow(now) {
         if (!game || !game.id) return;
         // Sandbox / multi-minigame hub titles can never be duel opponents.
         if (game.id !== 'random' && !isDuelable(game.id)) {
-            toast('This game is not available for 1v1 duels');
+            toast(tr('duel_not_duelable'));
             return;
         }
         ensureDom();
 
         // Ranked duels require a real account — guests get the login modal.
         if (!getToken() || !getUser()) {
-            toast('Sign in to play 1v1 Ranked Duels');
+            toast(tr('duel_signin_play'));
             if (typeof window.openAuthModal === 'function') window.openAuthModal();
             return;
         }
@@ -728,7 +778,7 @@ function isNewYearEventWindow(now) {
             await ensureSocket();
         } catch (e) {
             console.warn('[DUEL] ensureSocket failed:', e && e.message);
-            toast('Realtime connection failed — ' + ((e && e.message) || 'try again'));
+            toast(tr('duel_conn_failed') + ' — ' + ((e && e.message) || tr('duel_try_again')));
             return;
         }
 
@@ -1015,12 +1065,12 @@ function isNewYearEventWindow(now) {
         var oppBrief = players && players[activeDuel.oppSide];
         var myName = (myBrief && myBrief.username) ||
             (activeDuel.me && (activeDuel.me.username || activeDuel.me.name)) ||
-            me.username || me.name || 'You';
+            me.username || me.name || tr('duel_you');
         var myAvatar = (myBrief && myBrief.avatar) ||
             (activeDuel.me && (activeDuel.me.avatar || activeDuel.me.avatar_url)) ||
             me.avatar_url || me.avatar;
         var opp = oppBrief || activeDuel.opp || {};
-        var oppName = opp.username || opp.botName || 'Rival';
+        var oppName = opp.username || opp.botName || tr('duel_tag_rival');
         var oppAvatar = opp.avatar || opp.avatar_url;
         els.rMe.innerHTML = resultSideHtml({ avatar_url: myAvatar, username: myName }, myName, myScore);
         els.rOpp.innerHTML = resultSideHtml({ avatar_url: oppAvatar, username: oppName }, oppName, oppScore);
@@ -1034,13 +1084,13 @@ function isNewYearEventWindow(now) {
         var my = Math.max(0, Math.round(activeDuel.myScore || 0));
         var opp = Math.max(0, Math.round(activeDuel.oppScore || 0));
         var outcome = my === opp ? 'draw' : (my > opp ? 'win' : 'loss');
-        els.outcome.textContent = outcome === 'win' ? '🏆 VICTORY' : outcome === 'draw' ? '🤝 DRAW' : '💀 DEFEAT';
+        els.outcome.textContent = outcome === 'win' ? tr('duel_victory') : outcome === 'draw' ? tr('duel_draw') : tr('duel_defeat');
         els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
         fillResultPlayers(my, opp, null);
-        els.rElo.innerHTML = '<span class="duel-elo-pending">Finalizing…</span>';
-        els.rStreak.textContent = profile ? 'Win streak: ' + (profile.winStreak || 0) : '';
+        els.rElo.innerHTML = '<span class="duel-elo-pending">' + tr('duel_finalizing') + '</span>';
+        els.rStreak.textContent = profile ? trVars('duel_win_streak', { n: profile.winStreak || 0 }) : '';
         els.result.style.display = 'flex';
-        els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? 'won' : outcome === 'draw' ? 'draw' : 'lost');
+        els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? tr('duel_won') : outcome === 'draw' ? tr('duel_drawn') : tr('duel_lost'));
     }
 
     function onOpponentState(d) {
@@ -1080,25 +1130,25 @@ function isNewYearEventWindow(now) {
         // exact negations — prefer the authoritative profile diff.
         if (fresh && prevRp != null && fresh.rankPoints != null) rpDelta = fresh.rankPoints - prevRp;
 
-        els.outcome.textContent = outcome === 'win' ? '🏆 VICTORY' : outcome === 'draw' ? '🤝 DRAW' : '💀 DEFEAT';
+        els.outcome.textContent = outcome === 'win' ? tr('duel_victory') : outcome === 'draw' ? tr('duel_draw') : tr('duel_defeat');
         els.outcome.className = 'duel-result-outcome ' + (outcome === 'win' ? 'duel-out-win' : outcome === 'draw' ? 'duel-out-draw' : 'duel-out-loss');
         fillResultPlayers(myScore || 0, oppScore || 0, d);
         els.rElo.innerHTML = rpDelta == null ? '' :
             '<span class="' + (rpDelta >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (rpDelta >= 0 ? '+' : '') + rpDelta + ' RP</span>' +
             (fresh ? ' · ' + (fresh.rankPoints != null ? fresh.rankPoints : 0) + ' RP · ' + esc(fresh.tier) : '');
-        els.rStreak.textContent = fresh ? 'Win streak: ' + (fresh.winStreak || 0) : '';
+        els.rStreak.textContent = fresh ? trVars('duel_win_streak', { n: fresh.winStreak || 0 }) : '';
         els.result.style.display = 'flex';
-        els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? 'won' : outcome === 'draw' ? 'draw' : 'lost');
+        els.hudTimer && (els.hudTimer.textContent = outcome === 'win' ? tr('duel_won') : outcome === 'draw' ? tr('duel_drawn') : tr('duel_lost'));
         activeDuel.completed = true;
     }
 
     function onForfeit(d) {
         if (!activeDuel || !d || d.matchUuid !== activeDuel.matchUuid) return;
-        toast('Opponent disconnected — duel forfeited');
+        toast(tr('duel_forfeited'));
     }
 
     function onAbandoned() {
-        toast('Duel abandoned');
+        toast(tr('duel_abandoned'));
         isSearching = false;
         pendingSeq = 0;
         activeDuel = null;
@@ -1106,7 +1156,7 @@ function isNewYearEventWindow(now) {
     }
 
     function onRematchRequest() {
-        toast('Opponent wants a rematch — tap ⚔️ to queue again');
+        toast(tr('duel_rematch_toast'));
     }
 
     /* ── Result overlay actions ── */
@@ -1189,20 +1239,19 @@ function isNewYearEventWindow(now) {
     // 📤 Share rank — native share sheet on mobile, clipboard + toast on desktop.
     function shareText() {
         var p = profile || {};
-        var tier = p.tier || 'Unranked';
+        var tier = p.tier || tr('duel_unranked');
         var rp = p.rankPoints != null ? p.rankPoints : 0;
         var streak = p.winStreak || 0;
-        return 'I am ' + tier + ' in SmarTokPlay 1v1 Ranked — ' + rp +
-            ' RP, ' + streak + ' win streak! ⚔️ Play at https://edugames.smartok.app';
+        return trVars('duel_share_text', { tier: tier, rp: rp, streak: streak });
     }
     function doShare() {
         var text = shareText();
         if (navigator.share) {
-            navigator.share({ title: 'SmarTokPlay 1v1 Ranked', text: text, url: 'https://edugames.smartok.app' })
+            navigator.share({ title: tr('duel_share_title'), text: text, url: 'https://edugames.smartok.app' })
                 .catch(function () { /* user dismissed — non-fatal */ });
             return;
         }
-        var done = function () { toast('Copied to clipboard!'); };
+        var done = function () { toast(tr('duel_copied')); };
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
         } else {
@@ -1216,7 +1265,7 @@ function isNewYearEventWindow(now) {
             document.body.appendChild(ta); ta.select();
             document.execCommand('copy'); document.body.removeChild(ta);
             done();
-        } catch (e) { toast('Copy failed — ' + text.slice(0, 60)); }
+        } catch (e) { toast(trVars('duel_copy_failed', { text: text.slice(0, 60) })); }
     }
 
     // Circular opponent avatar for history rows — falls back to a colored
@@ -1258,7 +1307,7 @@ function isNewYearEventWindow(now) {
     function openArena() {
         ensureDom();
         if (!getToken() || !getUser()) {
-            toast('Sign in to view the Ranked Arena');
+            toast(tr('duel_arena_signin'));
             if (typeof window.openAuthModal === 'function') window.openAuthModal();
             return;
         }
@@ -1288,7 +1337,7 @@ function isNewYearEventWindow(now) {
             var total = (p.wins || 0) + (p.losses || 0) + (p.draws || 0);
             var winRate = total > 0 ? Math.round(((p.wins || 0) / total) * 100) : 0;
             els.arenaRecord.textContent = (p.wins || 0) + 'W · ' + (p.losses || 0) + 'L · ' + winRate + '%';
-            els.arenaStreak.textContent = 'Streak ' + (p.winStreak || 0) + ' · Best ' + (p.bestWinStreak || 0);
+            els.arenaStreak.textContent = trVars('duel_streak_best', { w: p.winStreak || 0, b: p.bestWinStreak || 0 });
         } else {
             els.arenaRecord.textContent = '';
             els.arenaStreak.textContent = '';
@@ -1298,14 +1347,14 @@ function isNewYearEventWindow(now) {
     function loadArenaTab(tab, force) {
         var cached = arenaData[tab];
         if (cached && !force) { renderArenaList(tab, cached); return; }
-        els.arenaList.innerHTML = '<div class="duel-arena-loading">Loading…</div>';
+        els.arenaList.innerHTML = '<div class="duel-arena-loading">' + tr('duel_loading') + '</div>';
         var path = tab === 'lb' ? '/api/duels/leaderboard'
             : tab === 'challenges' ? '/api/duels/challenges'
             : '/api/duels/history';
         authedGet(path).then(function (data) {
             if (!data || !data.success) {
                 els.arenaList.innerHTML = '<div class="duel-arena-loading">' +
-                    esc((data && data.message) || 'Failed to load') + '</div>';
+                    esc((data && data.message) || tr('duel_load_failed')) + '</div>';
                 return;
             }
             arenaData[tab] = tab === 'lb' ? (data.leaderboard || [])
@@ -1318,7 +1367,7 @@ function isNewYearEventWindow(now) {
     function renderArenaList(tab, rows) {
         if (!rows || !rows.length) {
             els.arenaList.innerHTML = '<div class="duel-arena-loading">' +
-                (tab === 'challenges' ? 'No pending challenges' : 'No data yet — play a duel!') + '</div>';
+                (tab === 'challenges' ? tr('duel_empty_challenges') : tr('duel_empty_history')) + '</div>';
             return;
         }
         var me = getUser() || {};
@@ -1340,28 +1389,28 @@ function isNewYearEventWindow(now) {
             rows.forEach(function (c) {
                 var mine = iAmChallenger(c);
                 var other = otherUser(c);
-                var otherName = (other && (other.username || other.name)) || 'Player';
+                var otherName = (other && (other.username || other.name)) || tr('duel_player');
                 var gameTitle = challengeGameTitle(c.gameId);
-                var status = c.status === 'accepted' ? 'accepted'
-                    : (c.status === 'pending' ? 'pending' : String(c.status || ''));
+                var status = c.status === 'accepted' ? tr('duel_status_accepted')
+                    : (c.status === 'pending' ? tr('duel_status_pending') : String(c.status || ''));
                 var actions = '';
-                if (!mine && status === 'pending') {
-                    actions = '<button class="duel-btn duel-btn-primary duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="accept">Accept</button>' +
-                        '<button class="duel-btn duel-btn-ghost duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="decline">Decline</button>';
-                } else if (mine && status === 'accepted' && !c.matchUuid) {
-                    actions = '<button class="duel-btn duel-btn-primary duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="start">▶ Start Duel</button>';
-                } else if (mine && status === 'accepted') {
-                    actions = '<span class="duel-ch-wait">Starting…</span>';
-                } else if (!mine && status === 'accepted') {
-                    actions = '<span class="duel-ch-wait">Accepted — starting…</span>';
-                } else if (mine && status === 'pending') {
-                    actions = '<span class="duel-ch-wait">Waiting for ' + esc(otherName) + '…</span>';
+                if (!mine && c.status === 'pending') {
+                    actions = '<button class="duel-btn duel-btn-primary duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="accept">' + tr('duel_accept') + '</button>' +
+                        '<button class="duel-btn duel-btn-ghost duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="decline">' + tr('duel_decline') + '</button>';
+                } else if (mine && c.status === 'accepted' && !c.matchUuid) {
+                    actions = '<button class="duel-btn duel-btn-primary duel-ch-act" data-ch-id="' + c.id + '" data-ch-action="start">' + tr('duel_start_duel') + '</button>';
+                } else if (mine && c.status === 'accepted') {
+                    actions = '<span class="duel-ch-wait">' + tr('duel_starting') + '</span>';
+                } else if (!mine && c.status === 'accepted') {
+                    actions = '<span class="duel-ch-wait">' + tr('duel_accepted_starting') + '</span>';
+                } else if (mine && c.status === 'pending') {
+                    actions = '<span class="duel-ch-wait">' + trVars('duel_waiting_for', { name: esc(otherName) }) + '</span>';
                 }
                 html += '<div class="duel-hist-row duel-ch-row">' +
                     avatarHtml({ avatar_url: other && other.avatar, username: otherName }, 'duel-lb-avatar') +
                     '<div class="duel-ch-main">' +
                     '<div class="duel-ch-line">' +
-                    (mine ? 'You challenged ' : esc(otherName) + ' challenged you') +
+                    (mine ? tr('duel_ch_you') : trVars('duel_ch_them', { name: esc(otherName) })) +
                     ' <b>' + esc(gameTitle) + '</b></div>' +
                     '<div class="duel-ch-sub">' + esc(status) + '</div>' +
                     '</div><div class="duel-ch-actions">' + actions + '</div></div>';
@@ -1369,15 +1418,14 @@ function isNewYearEventWindow(now) {
         } else {
             rows.forEach(function (r) {
                 var outcome = r.won ? 'win' : (r.drawn ? 'draw' : 'loss');
-                var opp = r.opponentUsername ||
-                    (r.opponentType === 'bot' ? 'Rival' : r.opponentType === 'ghost' ? 'Ghost' : 'Rival');
+                var opp = r.opponentUsername || tagFor(r.opponentType === 'bot' ? 'bot' : r.opponentType === 'ghost' ? 'ghost' : 'live');
                 var d = r.eloDelta;
                 html += '<div class="duel-hist-row">' +
                     '<div class="duel-hist-top"><span class="duel-hist-game">' + esc(r.gameId || 'game') + '</span>' +
                     '<span class="duel-hist-badge duel-hist-' + outcome + '">' +
-                    (outcome === 'win' ? 'Victory' : outcome === 'draw' ? 'Draw' : 'Defeat') + '</span></div>' +
+                    (outcome === 'win' ? tr('duel_outcome_win') : outcome === 'draw' ? tr('duel_outcome_draw') : tr('duel_outcome_loss')) + '</span></div>' +
                     '<div class="duel-hist-sub duel-hist-sub-opp">' + historyAvatarHtml(r.opponentAvatar, opp) +
-                    'vs ' + esc(opp) + ' · ' + (r.opponentType === 'bot' ? 'Rival' : r.opponentType === 'ghost' ? 'Ghost' : 'Live') +
+                    tr('duel_vs_prefix') + esc(opp) + ' · ' + tagFor(r.opponentType === 'bot' ? 'bot' : r.opponentType === 'ghost' ? 'ghost' : 'live') +
                     ' · ' + (r.myScore || 0) + '—' + (r.opponentScore || 0) +
                     (d == null ? '' : ' · <b class="' + (d >= 0 ? 'duel-elo-pos' : 'duel-elo-neg') + '">' + (d >= 0 ? '+' : '') + d + ' RP</b>') +
                     '</div></div>';
@@ -1466,9 +1514,9 @@ function isNewYearEventWindow(now) {
         var run = function () {
             authedPost('/api/duels/challenges/' + id + '/respond', { action: action }).then(function (res) {
                 if (!res || !res.success) {
-                    toast((res && res.message) || 'Could not update the challenge');
+                    toast((res && res.message) || tr('duel_could_not_update'));
                 } else if (action === 'accept') {
-                    toast(res.started ? 'Match starting…' : 'Challenge accepted — waiting for them to start');
+                    toast(res.started ? tr('duel_match_starting') : tr('duel_accepted_waiting'));
                     // REST returns the caller's duel_matched payload inline —
                     // inject it so the match launches even if the socket copy
                     // is missed (socket emit deduped by matchUuid).
@@ -1489,9 +1537,9 @@ function isNewYearEventWindow(now) {
     function startAcceptedChallenge(id) {
         authedPost('/api/duels/challenges/' + id + '/start', {}).then(function (res) {
             if (!res || !res.success) {
-                toast((res && res.message) || 'Match could not start — opponent may be offline');
+                toast((res && res.message) || tr('duel_match_no_start'));
             } else {
-                toast('Match starting…');
+                toast(tr('duel_match_starting'));
                 if (res.match) onMatched(res.match);
             }
             arenaData.challenges = null;
@@ -1503,14 +1551,14 @@ function isNewYearEventWindow(now) {
     /* ── Challenge a Friend modal ── */
     function openChallengeModal(game) {
         if (!getToken() || !getUser()) {
-            toast('Sign in to challenge a friend');
+            toast(tr('duel_signin_challenge'));
             if (typeof window.openAuthModal === 'function') window.openAuthModal();
             return;
         }
         ensureDom();
         challengeGame = game || null;
         incomingChallenge = null;
-        if (els.chTitle) els.chTitle.textContent = '⚔️ Challenge a Friend' +
+        if (els.chTitle) els.chTitle.textContent = tr('duel_ch_title') +
             (game && game.title ? ' — ' + game.title : '');
         els.chSearchWrap.style.display = '';
         els.chIncoming.style.display = 'none';
@@ -1526,8 +1574,8 @@ function isNewYearEventWindow(now) {
 
     function searchChallengeUsers() {
         var q = (els.chInput.value || '').trim();
-        if (q.length < 2) { toast('Type at least 2 characters'); return; }
-        els.chResults.innerHTML = '<div class="duel-arena-loading">Searching…</div>';
+        if (q.length < 2) { toast(tr('duel_type_2')); return; }
+        els.chResults.innerHTML = '<div class="duel-arena-loading">' + tr('duel_searching_users') + '</div>';
         var headers = authHeaders();
         fetch(API_BASE + '/api/users/search?q=' + encodeURIComponent(q), { headers: headers })
             .then(function (r) { return r.json(); })
@@ -1536,21 +1584,21 @@ function isNewYearEventWindow(now) {
                 var me = getUser() || {};
                 users = users.filter(function (u) { return String(u.id) !== String(me.id); });
                 if (!users.length) {
-                    els.chResults.innerHTML = '<div class="duel-arena-loading">No players found</div>';
+                    els.chResults.innerHTML = '<div class="duel-arena-loading">' + tr('duel_no_players') + '</div>';
                     return;
                 }
                 var html = '';
                 users.forEach(function (u) {
                     html += '<div class="duel-ch-user" data-uid="' + esc(u.id) + '">' +
                         avatarHtml({ avatar_url: u.avatar_url, username: u.username || u.name }, 'duel-lb-avatar') +
-                        '<span class="duel-ch-user-name">' + esc(u.username || u.name || 'Player') + '</span>' +
+                        '<span class="duel-ch-user-name">' + esc(u.username || u.name || tr('duel_player')) + '</span>' +
                         '<button class="duel-btn duel-btn-primary duel-ch-send" data-uid="' + esc(u.id) + '">⚔️</button>' +
                         '</div>';
                 });
                 els.chResults.innerHTML = html;
             })
             .catch(function () {
-                els.chResults.innerHTML = '<div class="duel-arena-loading">Search failed</div>';
+                els.chResults.innerHTML = '<div class="duel-arena-loading">' + tr('duel_search_failed') + '</div>';
             });
     }
 
@@ -1561,18 +1609,18 @@ function isNewYearEventWindow(now) {
         authedPost('/api/duels/challenge', { opponentId: parseInt(opponentId, 10), gameId: gameId })
             .then(function (res) {
                 if (!res || !res.success || !res.challenge) {
-                    toast((res && res.message) || 'Could not send challenge');
+                    toast((res && res.message) || tr('duel_could_not_send'));
                     return;
                 }
                 var link = 'https://edugames.smartok.app/?challenge=' + res.challenge.id;
                 els.chSent.innerHTML =
-                    '<div class="duel-ch-sent-title">✅ Challenge sent!</div>' +
+                    '<div class="duel-ch-sent-title">' + tr('duel_ch_sent_title') + '</div>' +
                     '<div class="duel-ch-link">' + esc(link) + '</div>' +
-                    '<button class="duel-btn duel-btn-ghost" id="duel-ch-copy">📋 Copy invite link</button>';
+                    '<button class="duel-btn duel-btn-ghost" id="duel-ch-copy">' + tr('duel_ch_copy_link') + '</button>';
                 els.chSent.style.display = 'block';
                 var copyBtn = $('duel-ch-copy');
                 if (copyBtn) copyBtn.addEventListener('click', function () {
-                    var done = function () { toast('Invite link copied!'); };
+                    var done = function () { toast(tr('duel_ch_invite_copied')); };
                     if (navigator.clipboard && navigator.clipboard.writeText) {
                         navigator.clipboard.writeText(link).then(done).catch(function () { fallbackCopy(link, done); });
                     } else {
@@ -1588,13 +1636,12 @@ function isNewYearEventWindow(now) {
         ensureDom();
         incomingChallenge = ch;
         var other = otherUser(ch);
-        var name = (other && (other.username || other.name)) || 'A player';
-        els.chTitle.textContent = '⚔️ ' + name + ' challenges you';
+        var name = (other && (other.username || other.name)) || tr('duel_a_player');
+        els.chTitle.textContent = trVars('duel_ch_incoming_title', { name: name });
         els.chSearchWrap.style.display = 'none';
         els.chSent.style.display = 'none';
         els.chIncoming.style.display = 'block';
-        els.chIncomingText.textContent = challengeGameTitle(ch.gameId) +
-            ' · Ranked 1v1 · expires soon';
+        els.chIncomingText.textContent = trVars('duel_ch_incoming_sub', { game: challengeGameTitle(ch.gameId) });
         els.chModal.style.display = 'flex';
     }
 
@@ -1641,14 +1688,14 @@ function isNewYearEventWindow(now) {
         fetchChallenges().then(function (list) {
             var ch = null;
             list.forEach(function (c) { if (String(c.id) === id) ch = c; });
-            if (!ch) { toast('Challenge not found or already answered'); return; }
+            if (!ch) { toast(tr('duel_not_found')); return; }
             var mine = iAmChallenger(ch);
             if (!mine && ch.status === 'pending') {
                 showIncomingChallengePrompt(ch);
             } else if (ch.status === 'accepted') {
-                toast(mine ? 'Waiting for your opponent to start…' : 'Challenge accepted — starting…');
+                toast(mine ? tr('duel_waiting_opp_start') : tr('duel_challenge_accepted_starting'));
             } else {
-                toast('Challenge is no longer pending');
+                toast(tr('duel_no_longer_pending'));
             }
         });
     }

@@ -75,6 +75,7 @@ function setLanguage(code) {
     localStorage.setItem('lang', currentLang);
   } catch { /* storage unavailable — non-fatal */ }
   applyI18n();
+  if (typeof window.duelApplyI18n === 'function') window.duelApplyI18n();
   renderGoogleButton();
   if (activeGame) {
     // A language switch reloads the iframe — an active duel match can't
