@@ -771,9 +771,20 @@ function isNewYearEventWindow(now) {
         if (isChallengeMatch) {
             // Resolve the real catalog entry from the server-locked gameId —
             // the challenger may have picked a different game than whatever
-            // card/page the recipient happens to be on.
+            // card/page the recipient happens to be on. The `games` catalog
+            // loads async and can still be empty on a fresh page (deep-link
+            // accept, arena accept before ever browsing) — never drop the
+            // match: fall back to a games.smartok.app URL built from the id.
             game = findCatalogGame(match.gameId) || game;
-            if (!game) return; // unknown game id — nothing to launch
+            if (!game && match.gameId) {
+                game = {
+                    id: match.gameId,
+                    title: humanizeGameId(match.gameId),
+                    url: 'https://games.smartok.app/' + encodeURIComponent(match.gameId) + '/',
+                    icon: '',
+                };
+            }
+            if (!game) return; // no gameId at all — nothing to launch
             // Open the player chrome if the user is still on the catalog —
             // a challenge match always hijacks the screen like a queue match.
             var po = $(PLAYER_OVERLAY_ID);
