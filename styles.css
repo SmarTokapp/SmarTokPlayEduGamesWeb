@@ -473,6 +473,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .duel-arena-tier{font-size:18px;font-weight:800;color:#00f0ff;text-transform:uppercase;letter-spacing:.5px}
 .duel-arena-elo{font-size:15px;font-weight:700;color:#fff}
 .duel-arena-record,.duel-arena-streak{font-size:12px;color:#9fb3c8}
+.duel-event-banner{margin:0 0 10px;padding:8px 12px;border-radius:10px;text-align:center;font-size:12.5px;font-weight:800;letter-spacing:.3px;color:#ffd166;background:rgba(255,209,102,.12);border:1px solid rgba(255,209,102,.55)}
 .duel-arena-tabs{display:flex;gap:8px;justify-content:center;margin-bottom:10px}
 .duel-tab{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#9fb3c8;padding:6px 16px;border-radius:999px;cursor:pointer;font-size:13px;font-weight:600;transition:all .15s}
 .duel-tab.active{background:rgba(0,240,255,.15);border-color:rgba(0,240,255,.5);color:#bffcff}

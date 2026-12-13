@@ -94,6 +94,14 @@
 
     /* ── Small helpers ── */
     function $(id) { return document.getElementById(id); }
+
+// 🎆 New Year 2027 "2x RP" duel event — Dec 30 2026 – Jan 1 2027 (UTC).
+// Mirrors SmarTokBackend/services/seasonalBadges.js isNewYearEventWindow.
+function isNewYearEventWindow(now) {
+    var d = now || new Date();
+    var y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
+    return (y === 2026 && m === 11 && day >= 30) || (y === 2027 && m === 0 && day <= 1);
+}
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -192,6 +200,7 @@
                   '<div class="duel-arena-streak" id="duel-arena-streak"></div>' +
                   '<button class="duel-btn duel-btn-ghost duel-arena-share" id="duel-arena-share">📤 Share</button>' +
                 '</div>' +
+                '<div id="duel-event-banner" class="duel-event-banner" style="display:none">🎆 New Year 2027 Event: 2x RP</div>' +
                 '<div class="duel-arena-tabs">' +
                   '<button class="duel-tab active" data-tab="lb">Leaderboard</button>' +
                   '<button class="duel-tab" data-tab="history">Match History</button>' +
@@ -1225,6 +1234,9 @@
             return;
         }
         els.arena.style.display = 'flex';
+        // 🎆 New Year 2027 event banner — Dec 30 2026 – Jan 1 2027 (UTC).
+        var banner = $('duel-event-banner');
+        if (banner) banner.style.display = isNewYearEventWindow() ? 'block' : 'none';
         renderArenaStats();
         loadArenaTab(arenaTab, true);
         refreshChallengeBadge(); // keeps the tab + hub badges fresh on open
