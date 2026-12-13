@@ -1379,7 +1379,7 @@ function isNewYearEventWindow(now) {
                 html += '<div class="duel-lb-row' + (isMe ? ' duel-lb-me' : '') + '">' +
                     '<span class="duel-lb-rank">#' + r.rank + '</span>' +
                     avatarHtml({ avatar_url: r.avatar, username: r.username }, 'duel-lb-avatar') +
-                    '<span class="duel-lb-name">' + esc(r.username || 'Player') + '</span>' +
+                    '<span class="duel-lb-name">' + esc(r.username || tr('duel_player')) + '</span>' +
                     '<span class="duel-lb-tier">' + esc(r.tier || '') + '</span>' +
                     '<span class="duel-lb-elo">' + (r.rankPoints != null ? r.rankPoints : 0) + '</span>' +
                     '<span class="duel-lb-wl">' + (r.wins || 0) + 'W/' + (r.losses || 0) + 'L</span>' +
