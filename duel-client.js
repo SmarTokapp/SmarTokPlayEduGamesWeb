@@ -935,7 +935,8 @@
                 matchUuid: activeDuel.matchUuid,
                 score: Math.max(0, Math.round(Number(payload.score) || activeDuel.myScore || 0)),
                 durationMs: payload.durationMs || (activeDuel.startedAt ? Date.now() - activeDuel.startedAt : 0),
-                timeline: Array.isArray(payload.timeline) ? payload.timeline : []
+                timeline: Array.isArray(payload.timeline) ? payload.timeline : [],
+                died: payload.died === true
             };
             activeDuel.resultPayload = resultPayload; // re-emitted by the SD watchdog if duel_completed is missed
             if (socket && socket.connected) {
