@@ -95,12 +95,19 @@
     /* ── Small helpers ── */
     function $(id) { return document.getElementById(id); }
 
-// 🎆 New Year 2027 "2x RP" duel event — Dec 30 2026 – Jan 1 2027 (UTC).
-// Mirrors SmarTokBackend/services/seasonalBadges.js isNewYearEventWindow.
+// 🎆 New Year "2x RP" duel event — Dec 30 – Jan 1 (UTC month/day, recurring
+// every year). Mirrors SmarTokBackend/services/seasonalBadges.js.
 function isNewYearEventWindow(now) {
     var d = now || new Date();
-    var y = d.getUTCFullYear(), m = d.getUTCMonth(), day = d.getUTCDate();
-    return (y === 2026 && m === 11 && day >= 30) || (y === 2027 && m === 0 && day <= 1);
+    var m = d.getUTCMonth(), day = d.getUTCDate();
+    return (m === 11 && day >= 30) || (m === 0 && day <= 1);
+}
+// Seasonal year variables (UTC) — Dec 2026 / Jan 2027 → newYear 2027.
+function getSeasonalYears(now) {
+    var d = now || new Date();
+    var y = d.getUTCFullYear();
+    var endingYear = d.getUTCMonth() === 0 ? y - 1 : y;
+    return { endingYear: endingYear, newYear: endingYear + 1 };
 }
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -216,7 +223,7 @@ function isNewYearEventWindow(now) {
                   '<div class="duel-arena-streak" id="duel-arena-streak"></div>' +
                   '<button class="duel-btn duel-btn-ghost duel-arena-share" id="duel-arena-share">' + tr('duel_share') + '</button>' +
                 '</div>' +
-                '<div id="duel-event-banner" class="duel-event-banner" style="display:none">' + tr('duel_event_banner') + '</div>' +
+                '<div id="duel-event-banner" class="duel-event-banner" style="display:none">' + trVars('duel_event_banner', { year: getSeasonalYears().newYear }) + '</div>' +
                 '<div class="duel-arena-tabs">' +
                   '<button class="duel-tab active" data-tab="lb">' + tr('duel_tab_leaderboard') + '</button>' +
                   '<button class="duel-tab" data-tab="history">' + tr('duel_tab_history') + '</button>' +
@@ -325,7 +332,8 @@ function isNewYearEventWindow(now) {
         set('duel-result-close', 'duel_close');
         set('duel-arena-share', 'duel_share');
         set('duel-arena-close', 'duel_close');
-        set('duel-event-banner', 'duel_event_banner');
+        var bannerTxt = $('duel-event-banner');
+        if (bannerTxt) bannerTxt.textContent = trVars('duel_event_banner', { year: getSeasonalYears().newYear });
         set('duel-ch-search', 'duel_ch_search_btn');
         set('duel-ch-accept', 'duel_accept');
         set('duel-ch-decline', 'duel_decline');
@@ -1312,7 +1320,7 @@ function isNewYearEventWindow(now) {
             return;
         }
         els.arena.style.display = 'flex';
-        // 🎆 New Year 2027 event banner — Dec 30 2026 – Jan 1 2027 (UTC).
+        // 🎆 New Year event banner — Dec 30 – Jan 1 (UTC, recurring).
         var banner = $('duel-event-banner');
         if (banner) banner.style.display = isNewYearEventWindow() ? 'block' : 'none';
         renderArenaStats();
